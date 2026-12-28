@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Jan Seva Kendra Backend</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="backend-api.js"></script>
+    <style>
+        :root {
+            --primary-color: #2c5aa0;
+            --secondary-color: #34495e;
+            --accent-color: #e74c3c;
+            --success-color: #27ae60;
+            --warning-color: #f39c12;
+            --text-color: #2c3e50;
+            --light-bg: #f8f9fa;
+            --border-color: #ddd;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--light-bg);
+            color: var(--text-color);
+            line-height: 1.6;
+        }
+
+        .admin-header {
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            color: white;
+            padding: 20px 0;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .admin-header .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .admin-title {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .admin-title i {
+            font-size: 2em;
+        }
+
+        .admin-title h1 {
+            font-size: 1.8em;
+            font-weight: 600;
+        }
+
+        .admin-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 500;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        .btn-accent {
+            background: var(--accent-color);
+            color: white;
+        }
+
+        .btn-success {
+            background: var(--success-color);
+            color: white;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        .dashboard-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 30px 20px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .stat-icon {
+            font-size: 2.5em;
+            margin-bottom: 15px;
+            color: var(--primary-color);
+        }
+
+        .stat-number {
+            font-size: 2em;
+            font-weight: 700;
+            color: var(--text-color);
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #666;
+            font-weight: 500;
+        }
+
+        .backend-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: between;
+            align-items: center;
+            margin-bottom: 25px;
+            border-bottom: 2px solid var(--light-bg);
+            padding-bottom: 15px;
+        }
+
+        .section-title {
+            font-size: 1.5em;
+            font-weight: 600;
+            color: var(--text-color);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .applications-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        .applications-table th,
+        .applications-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .applications-table th {
+            background: var(--light-bg);
+            font-weight: 600;
+            color: var(--text-color);
+        }
+
+        .status-badge {
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.8em;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .status-submitted {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+
+        .status-processing {
+            background: #fff3e0;
+            color: #f57c00;
+        }
+
+        .status-completed {
+            background: #e8f5e8;
+            color: #388e3c;
+        }
+
+        .backend-logs {
+            background: #1a1a1a;
+            color: #00ff00;
+            padding: 20px;
+            border-radius: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            max-height: 400px;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+
+        .log-entry {
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+
+        .log-timestamp {
+            color: #888;
+        }
+
+        .log-level-info {
+            color: #00ff00;
+        }
+
+        .log-level-error {
+            color: #ff4444;
+        }
+
+        .log-level-warning {
+            color: #ffaa00;
+        }
+
+        .json-viewer {
+            background: #f8f9fa;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .api-endpoint {
+            background: linear-gradient(45deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px 0;
+            font-family: 'Courier New', monospace;
+        }
+
+        .refresh-btn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            font-size: 1.5em;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            transition: all 0.3s ease;
+        }
+
+        .refresh-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 6px 25px rgba(0,0,0,0.3);
+        }
+
+        @media (max-width: 768px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .admin-header .container {
+                flex-direction: column;
+                gap: 15px;
+            }
+            
+            .applications-table {
+                font-size: 0.8em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Admin Header -->
+    <header class="admin-header">
+        <div class="container">
+            <div class="admin-title">
+                <i class="fas fa-tachometer-alt"></i>
+                <div>
+                    <h1>Backend Dashboard</h1>
+                    <p>Jan Seva Kendra API Management</p>
+                </div>
+            </div>
+            <div class="admin-actions">
+                <a href="index.html" class="btn btn-primary">
+                    <i class="fas fa-home"></i>
+                    Homepage
+                </a>
+                <a href="pan-card.html" class="btn btn-accent">
+                    <i class="fas fa-credit-card"></i>
+                    PAN Services
+                </a>
+                <button class="btn btn-success" onclick="exportAllData()">
+                    <i class="fas fa-download"></i>
+                    Export Data
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Dashboard Content -->
+    <div class="dashboard-container">
+        <!-- Statistics Section -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-file-alt"></i>
+                </div>
+                <div class="stat-number" id="totalApplications">0</div>
+                <div class="stat-label">Total Applications</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-clock"></i>
+                </div>
+                <div class="stat-number" id="todayApplications">0</div>
+                <div class="stat-label">Today's Applications</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="stat-number" id="completedApplications">0</div>
+                <div class="stat-label">Completed</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-spinner"></i>
+                </div>
+                <div class="stat-number" id="processingApplications">0</div>
+                <div class="stat-label">Processing</div>
+            </div>
+        </div>
+
+        <!-- API Endpoints Section -->
+        <div class="backend-section">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <i class="fas fa-plug"></i>
+                    Active API Endpoints
+                </h2>
+            </div>
+            <div class="api-endpoint">
+                <strong>POST</strong> /api/v1/pan/submit
+                <br><small>Submit new PAN card application</small>
+            </div>
+            <div class="api-endpoint">
+                <strong>GET</strong> /api/v1/pan/track/{referenceNumber}
+                <br><small>Track application status</small>
+            </div>
+            <div class="api-endpoint">
+                <strong>GET</strong> /api/v1/admin/stats
+                <br><small>Get system statistics</small>
+            </div>
+            <div class="api-endpoint">
+                <strong>POST</strong> /api/v1/pan/validate
+                <br><small>Validate application data</small>
+            </div>
+        </div>
+
+        <!-- Applications List -->
+        <div class="backend-section">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <i class="fas fa-list"></i>
+                    Recent Applications
+                </h2>
+            </div>
+            <table class="applications-table">
+                <thead>
+                    <tr>
+                        <th>Application ID</th>
+                        <th>Applicant Name</th>
+                        <th>Submission Date</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="applicationsTableBody">
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: #666;">
+                            No applications found. Submit a PAN application to see data here.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Backend Logs -->
+        <div class="backend-section">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <i class="fas fa-terminal"></i>
+                    Live Backend Logs
+                </h2>
+            </div>
+            <div class="backend-logs" id="backendLogs">
+                <div class="log-entry">
+                    <span class="log-timestamp">[2025-01-27 10:30:45]</span> 
+                    <span class="log-level-info">[INFO]</span> 
+                    Backend API server started successfully
+                </div>
+                <div class="log-entry">
+                    <span class="log-timestamp">[2025-01-27 10:30:46]</span> 
+                    <span class="log-level-info">[INFO]</span> 
+                    Database connection established
+                </div>
+                <div class="log-entry">
+                    <span class="log-timestamp">[2025-01-27 10:30:47]</span> 
+                    <span class="log-level-info">[INFO]</span> 
+                    Loading existing application data...
+                </div>
+                <div class="log-entry">
+                    <span class="log-timestamp">[2025-01-27 10:30:48]</span> 
+                    <span class="log-level-info">[INFO]</span> 
+                    System ready to accept applications
+                </div>
+            </div>
+        </div>
+
+        <!-- Database Viewer -->
+        <div class="backend-section">
+            <div class="section-header">
+                <h2 class="section-title">
+                    <i class="fas fa-database"></i>
+                    Database Contents (localStorage)
+                </h2>
+            </div>
+            <p>This section shows the actual data stored in the browser's localStorage, simulating a real database:</p>
+            <div class="json-viewer" id="databaseViewer">
+                Loading database contents...
+            </div>
+        </div>
+    </div>
+
+    <!-- Refresh Button -->
+    <button class="refresh-btn" onclick="refreshDashboard()" title="Refresh Dashboard">
+        <i class="fas fa-sync-alt"></i>
+    </button>
+
+    <script>
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('🚀 Admin Dashboard loaded');
+            refreshDashboard();
+            
+            // Auto-refresh every 30 seconds
+            setInterval(refreshDashboard, 30000);
+            
+            // Listen for storage changes (new applications)
+            window.addEventListener('storage', refreshDashboard);
+        });
+
+        // Refresh dashboard data
+        function refreshDashboard() {
+            updateStatistics();
+            updateApplicationsTable();
+            updateDatabaseViewer();
+            addLogEntry('Dashboard refreshed successfully', 'info');
+        }
+
+        // Update statistics
+        function updateStatistics() {
+            try {
+                const stats = panBackendAPI.getSystemStats();
+                
+                document.getElementById('totalApplications').textContent = stats.totalApplications;
+                document.getElementById('todayApplications').textContent = stats.submittedToday;
+                
+                const statusBreakdown = stats.statusBreakdown || {};
+                document.getElementById('completedApplications').textContent = statusBreakdown['Completed'] || 0;
+                document.getElementById('processingApplications').textContent = statusBreakdown['Processing'] || statusBreakdown['Submitted'] || 0;
+                
+                addLogEntry(`Statistics updated - Total: ${stats.totalApplications}, Today: ${stats.submittedToday}`, 'info');
+            } catch (error) {
+                addLogEntry(`Error updating statistics: ${error.message}`, 'error');
+            }
+        }
+
+        // Update applications table
+        function updateApplicationsTable() {
+            try {
+                const applications = panBackendAPI.getAllApplications();
+                const tableBody = document.getElementById('applicationsTableBody');
+                
+                if (applications.length === 0) {
+                    tableBody.innerHTML = `
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: #666;">
+                                No applications found. Submit a PAN application to see data here.
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                tableBody.innerHTML = applications.slice(-10).reverse().map(app => `
+                    <tr>
+                        <td><strong>${app.applicationId}</strong></td>
+                        <td>${app.applicantName}</td>
+                        <td>${new Date(app.submissionDate).toLocaleDateString()}</td>
+                        <td><span class="status-badge status-${app.status.toLowerCase()}">${app.status}</span></td>
+                        <td>
+                            <button class="btn btn-primary" style="padding: 5px 10px; font-size: 0.8em;" onclick="viewApplication('${app.applicationId}')">
+                                <i class="fas fa-eye"></i> View
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+                
+                addLogEntry(`Applications table updated - ${applications.length} total applications`, 'info');
+            } catch (error) {
+                addLogEntry(`Error updating applications table: ${error.message}`, 'error');
+            }
+        }
+
+        // Update database viewer
+        function updateDatabaseViewer() {
+            try {
+                const viewer = document.getElementById('databaseViewer');
+                const allData = {};
+                
+                // Collect all application data from localStorage
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key.startsWith('pan_application_') || key === 'all_applications') {
+                        try {
+                            allData[key] = JSON.parse(localStorage.getItem(key));
+                        } catch (e) {
+                            allData[key] = localStorage.getItem(key);
+                        }
+                    }
+                }
+                
+                viewer.textContent = JSON.stringify(allData, null, 2);
+                addLogEntry('Database viewer updated', 'info');
+            } catch (error) {
+                addLogEntry(`Error updating database viewer: ${error.message}`, 'error');
+            }
+        }
+
+        // View specific application
+        function viewApplication(applicationId) {
+            try {
+                const application = panBackendAPI.getApplication(applicationId);
+                if (application) {
+                    alert(`Application Details:\n\n${JSON.stringify(application, null, 2)}`);
+                    addLogEntry(`Viewed application: ${applicationId}`, 'info');
+                } else {
+                    alert('Application not found');
+                    addLogEntry(`Application not found: ${applicationId}`, 'warning');
+                }
+            } catch (error) {
+                addLogEntry(`Error viewing application ${applicationId}: ${error.message}`, 'error');
+            }
+        }
+
+        // Export all data
+        function exportAllData() {
+            try {
+                const allData = {};
+                
+                // Collect all data
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key.startsWith('pan_application_') || key === 'all_applications') {
+                        try {
+                            allData[key] = JSON.parse(localStorage.getItem(key));
+                        } catch (e) {
+                            allData[key] = localStorage.getItem(key);
+                        }
+                    }
+                }
+
+                // Add metadata
+                const exportData = {
+                    exportTimestamp: new Date().toISOString(),
+                    totalRecords: Object.keys(allData).length,
+                    systemStats: panBackendAPI.getSystemStats(),
+                    data: allData
+                };
+
+                // Create and download file
+                const dataStr = JSON.stringify(exportData, null, 2);
+                const dataBlob = new Blob([dataStr], { type: 'application/json' });
+                const url = URL.createObjectURL(dataBlob);
+                
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `jan-seva-kendra-backup-${new Date().toISOString().split('T')[0]}.json`;
+                link.click();
+                
+                URL.revokeObjectURL(url);
+                addLogEntry('Data export completed successfully', 'info');
+            } catch (error) {
+                addLogEntry(`Error exporting data: ${error.message}`, 'error');
+            }
+        }
+
+        // Add log entry
+        function addLogEntry(message, level = 'info') {
+            const logsContainer = document.getElementById('backendLogs');
+            const timestamp = new Date().toLocaleTimeString();
+            
+            const logEntry = document.createElement('div');
+            logEntry.className = 'log-entry';
+            logEntry.innerHTML = `
+                <span class="log-timestamp">[${timestamp}]</span> 
+                <span class="log-level-${level}">[${level.toUpperCase()}]</span> 
+                ${message}
+            `;
+            
+            logsContainer.insertBefore(logEntry, logsContainer.firstChild);
+            
+            // Keep only last 50 log entries
+            while (logsContainer.children.length > 50) {
+                logsContainer.removeChild(logsContainer.lastChild);
+            }
+        }
+
+        // Simulate real-time API activity
+        setInterval(() => {
+            const activities = [
+                'Heartbeat check - all systems operational',
+                'Database cleanup routine executed',
+                'Session timeout cleanup completed',
+                'Performance metrics collected',
+                'Security scan completed - no threats detected'
+            ];
+            
+            const randomActivity = activities[Math.floor(Math.random() * activities.length)];
+            addLogEntry(randomActivity, 'info');
+        }, 45000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PAN Card Services - Jan Seva Kendra</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="styles.css" rel="stylesheet">
+    <script src="backend-api.js"></script>
+    <style>
+        /* Additional styles for service page */
+        .service-header {
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+            color: white;
+            padding: 60px 0;
+            text-align: center;
+        }
+        
+        .service-nav {
+            background: white;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px 0;
+            position: sticky;
+            top: 80px;
+            z-index: 999;
+        }
+        
+        .tabs {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .tab {
+            padding: 12px 24px;
+            background: var(--light-bg);
+            border: 2px solid var(--border-color);
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            text-decoration: none;
+            color: var(--text-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .tab i {
+            font-size: 1rem;
+        }
+        
+        .tab.active,
+        .tab:hover {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+        /* Mobile Menu Styles */
+        .mobile-menu-toggle {
+            display: none;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+
+        .menu-toggle-btn {
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .menu-toggle-btn:hover {
+            background: #2C5AA0;
+        }
+
+        .menu-icon {
+            display: flex;
+            flex-direction: column;
+            width: 20px;
+            height: 15px;
+            justify-content: space-between;
+        }
+
+        .menu-icon span {
+            width: 100%;
+            height: 2px;
+            background: white;
+            transition: all 0.3s ease;
+        }
+
+        .menu-toggle-btn.active .menu-icon span:nth-child(1) {
+            transform: rotate(45deg) translate(5px, 5px);
+        }
+
+        .menu-toggle-btn.active .menu-icon span:nth-child(2) {
+            opacity: 0;
+        }
+
+        .menu-toggle-btn.active .menu-icon span:nth-child(3) {
+            transform: rotate(-45deg) translate(7px, -6px);
+        }
+
+        /* Mobile Responsive Styles */
+        @media (max-width: 768px) {
+            .mobile-menu-toggle {
+                display: flex;
+            }
+
+            .tabs {
+                display: none;
+                flex-direction: column;
+                width: 100%;
+                background: white;
+                border-radius: 15px;
+                box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+                overflow: hidden;
+                margin-top: 10px;
+            }
+
+            .tabs.mobile-open {
+                display: flex;
+                animation: slideDown 0.3s ease-out;
+            }
+
+            .tab {
+                border-radius: 0;
+                border: none;
+                border-bottom: 1px solid var(--border-color);
+                padding: 18px 20px;
+                justify-content: flex-start;
+                background: white;
+                margin: 0;
+            }
+
+            .tab:last-child {
+                border-bottom: none;
+            }
+
+            .tab.active {
+                background: var(--light-bg);
+                color: var(--primary-color);
+                border-color: var(--border-color);
+            }
+
+            .tab:hover {
+                background: var(--light-bg);
+                color: var(--primary-color);
+                border-color: var(--border-color);
+            }
+
+            .tab i {
+                font-size: 1.2rem;
+                width: 24px;
+            }
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .tab-content {
+            display: none;
+            padding: 40px 0;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        .tracking-form {
+            max-width: 500px;
+            margin: 30px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+        }
+        
+        .tracking-result {
+            max-width: 600px;
+            margin: 30px auto;
+        }
+        
+        .result-card {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+            overflow: hidden;
+        }
+        
+        .result-header {
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .result-content {
+            padding: 30px;
+        }
+        
+        .status-info {
+            display: grid;
+            gap: 15px;
+        }
+        
+        .info-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .info-item:last-child {
+            border-bottom: none;
+        }
+        
+        .info-item label {
+            font-weight: 600;
+            color: var(--text-color);
+        }
+        
+        .status-badge {
+            padding: 5px 15px;
+            border-radius: 20px;
+            background: var(--accent-color);
+            color: white;
+            font-weight: 600;
+            font-size: 0.9em;
+        }
+        
+        .error-message {
+            max-width: 500px;
+            margin: 20px auto;
+            padding: 20px;
+            background: #fff5f5;
+            border: 1px solid #fed7d7;
+            border-radius: 10px;
+            color: #c53030;
+            text-align: center;
+        }
+        
+        .error-message i {
+            margin-right: 10px;
+        }
+        
+        .requirements-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            margin-top: 30px;
+        }
+        
+        .requirement-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+            border-left: 5px solid var(--accent-color);
+        }
+        
+        .requirement-card h3 {
+            color: var(--primary-color);
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .requirement-list {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .requirement-list li {
+            padding: 8px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        
+        .requirement-list li:last-child {
+            border-bottom: none;
+        }
+        
+        .requirement-list li::before {
+            content: "✓";
+            background: var(--success-color);
+            color: white;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+        
+        .fees-table {
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+            margin-top: 30px;
+        }
+        
+        .fees-table table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .fees-table th {
+            background: var(--primary-color);
+            color: white;
+            padding: 20px;
+            text-align: left;
+        }
+        
+        .fees-table td {
+            padding: 15px 20px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        
+        .fees-table tr:last-child td {
+            border-bottom: none;
+        }
+        
+        .process-steps {
+            counter-reset: step-counter;
+        }
+        
+        .process-step {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+            position: relative;
+            counter-increment: step-counter;
+        }
+        
+        .process-step::before {
+            content: counter(step-counter);
+            position: absolute;
+            left: -15px;
+            top: 25px;
+            background: var(--accent-color);
+            color: white;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 18px;
+        }
+        
+        .process-step h3 {
+            color: var(--primary-color);
+            margin-bottom: 10px;
+            margin-left: 40px;
+        }
+        
+        .process-step p {
+            margin-left: 40px;
+            color: var(--text-color);
+            line-height: 1.6;
+        }
+        
+        .apply-now-section {
+            background: var(--light-bg);
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            margin: 40px 0;
+        }
+        
+        .apply-now-section h3 {
+            color: var(--primary-color);
+            margin-bottom: 20px;
+        }
+        
+        .apply-now-section p {
+            margin-bottom: 25px;
+            color: var(--text-color);
+        }
+        
+        .btn-large {
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: 600;
+        }
+        
+        .faq-item {
+            background: white;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        
+        .faq-question {
+            padding: 20px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: none;
+            background: none;
+            width: 100%;
+            text-align: left;
+            font-weight: 500;
+            color: var(--text-color);
+        }
+        
+        .faq-question:hover {
+            background: var(--light-bg);
+        }
+        
+        .faq-answer {
+            padding: 0 20px 20px;
+            display: none;
+            color: var(--light-text);
+            line-height: 1.6;
+        }
+        
+        .faq-answer.active {
+            display: block;
+        }
+        
+        .related-services {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+        
+        .related-service {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 3px 15px rgba(0,0,0,0.08);
+            text-align: center;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            color: var(--text-color);
+        }
+        
+        .related-service:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        
+        .related-service i {
+            font-size: 2rem;
+            color: var(--accent-color);
+            margin-bottom: 15px;
+        }
+        
+        /* Mobile Responsive */
+        @media (max-width: 768px) {
+            .header-container {
+                flex-direction: column;
+                height: auto;
+                padding: 15px;
+                gap: 15px;
+            }
+
+            .header-controls {
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 10px;
+            }
+
+            .header-controls .btn {
+                padding: 8px 16px;
+                font-size: 14px;
+            }
+
+            .service-header {
+                padding: 40px 0;
+            }
+
+            .service-header h1 {
+                font-size: 2rem;
+            }
+
+            .requirements-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .process-step {
+                margin-left: 20px;
+            }
+
+            .process-step::before {
+                left: -10px;
+                width: 30px;
+                height: 30px;
+                font-size: 14px;
+            }
+
+            .process-step h3,
+            .process-step p {
+                margin-left: 30px;
+            }
+
+            .fees-table {
+                font-size: 14px;
+            }
+
+            .fees-table th,
+            .fees-table td {
+                padding: 10px 8px;
+            }
+        }
+
+        /* Application Form Modal Styles */
+        .application-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            justify-content: center;
+            align-items: flex-start;
+            z-index: 3000;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .application-modal.active {
+            display: flex;
+        }
+
+        .application-modal-content {
+            background: white;
+            border-radius: 15px;
+            width: 100%;
+            max-width: 900px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .application-modal-header {
+            background: var(--primary-color);
+            color: white;
+            padding: 25px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 15px 15px 0 0;
+        }
+
+        .application-form {
+            padding: 30px;
+        }
+
+        .form-section {
+            margin-bottom: 40px;
+            padding-bottom: 30px;
+            border-bottom: 2px solid var(--light-bg);
+        }
+
+        .form-section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+
+        .form-section h3 {
+            color: var(--primary-color);
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.3rem;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .form-group label {
+            font-weight: 500;
+            margin-bottom: 8px;
+            color: var(--text-color);
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            padding: 12px 15px;
+            border: 2px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(43, 108, 176, 0.1);
+        }
+
+        .form-group input[type="file"] {
+            padding: 8px;
+            border-style: dashed;
+        }
+
+        .form-group input[type="checkbox"] {
+            width: auto;
+            margin-right: 10px;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            cursor: pointer;
+            line-height: 1.5;
+        }
+
+        .checkbox-label input[type="checkbox"] {
+            margin: 0;
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+
+        .terms-section {
+            background: var(--light-bg);
+            padding: 20px;
+            border-radius: 10px;
+        }
+
+        .form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 15px;
+            margin-top: 30px;
+            padding-top: 30px;
+            border-top: 2px solid var(--light-bg);
+        }
+
+        .form-actions .btn {
+            min-width: 120px;
+        }
+
+        /* Success Modal Styles */
+        .success-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 4000;
+        }
+
+        .success-modal.active {
+            display: flex;
+        }
+
+        .success-modal-content {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            text-align: center;
+            max-width: 500px;
+            width: 90%;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .success-icon {
+            font-size: 4rem;
+            color: var(--success-color);
+            margin-bottom: 20px;
+        }
+
+        .success-modal-content h2 {
+            color: var(--success-color);
+            margin-bottom: 15px;
+        }
+
+        .application-details {
+            background: var(--light-bg);
+            padding: 20px;
+            border-radius: 10px;
+            margin: 25px 0;
+            text-align: left;
+        }
+
+        .application-details p {
+            margin-bottom: 10px;
+            color: var(--text-color);
+        }
+
+        .application-details p:last-child {
+            margin-bottom: 0;
+        }
+
+        .success-actions {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 25px;
+        }
+
+        /* Loading State */
+        .btn.loading {
+            position: relative;
+            color: transparent;
+        }
+
+        .btn.loading::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            border: 2px solid transparent;
+            border-top: 2px solid currentColor;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            color: white;
+        }
+
+        @keyframes spin {
+            0% { transform: translate(-50%, -50%) rotate(0deg); }
+            100% { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+
+        /* Mobile Responsive */
+        @media (max-width: 768px) {
+            .application-modal {
+                padding: 10px;
+            }
+
+            .application-modal-content {
+                max-height: 95vh;
+            }
+
+            .application-form {
+                padding: 20px;
+            }
+
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .form-actions {
+                flex-direction: column;
+            }
+
+            .form-actions .btn {
+                width: 100%;
+                min-width: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header (same as main page) -->
+    <header class="header">
+        <div class="header-container">
+            <div class="logo">
+                <div class="logo-icon">
+                    <i class="fas fa-landmark"></i>
+                </div>
+                <div class="logo-text">
+                    <h1>Jan Seva Kendra</h1>
+                    <p>Government & Banking Services</p>
+                </div>
+            </div>
+            
+            <div class="header-controls">
+                <a href="index.html" class="btn btn-outline">
+                    <i class="fas fa-home"></i>
+                    Back to Home
+                </a>
+                <a href="#contact" class="btn btn-accent">
+                    <i class="fas fa-phone"></i>
+                    Contact Us
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Service Header -->
+    <section class="service-header">
+        <div class="container">
+            <h1><i class="fas fa-credit-card"></i> PAN Card Services</h1>
+            <p>Complete guide for PAN Card application, correction, and related services</p>
+        </div>
+    </section>
+
+    <!-- Service Navigation -->
+    <nav class="service-nav">
+        <div class="container">
+            <!-- Mobile Menu Toggle -->
+            <div class="mobile-menu-toggle">
+                <button class="menu-toggle-btn" onclick="toggleMobileMenu()">
+                    <span class="menu-icon">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </span>
+                    <span class="menu-text">Menu</span>
+                </button>
+            </div>
+            
+            <div class="tabs" id="tabsMenu">
+                <a href="#new-pan" class="tab active" onclick="showTab('new-pan')">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>New PAN Card</span>
+                </a>
+                <a href="#pan-correction" class="tab" onclick="showTab('pan-correction')">
+                    <i class="fas fa-edit"></i>
+                    <span>PAN Correction</span>
+                </a>
+                <a href="#track-application" class="tab" onclick="showTab('track-application')">
+                    <i class="fas fa-search"></i>
+                    <span>Track Application</span>
+                </a>
+                <a href="#fees" class="tab" onclick="showTab('fees')">
+                    <i class="fas fa-rupee-sign"></i>
+                    <span>Fees & Charges</span>
+                </a>
+                <a href="#process" class="tab" onclick="showTab('process')">
+                    <i class="fas fa-list-ol"></i>
+                    <span>Application Process</span>
+                </a>
+                <a href="#faq" class="tab" onclick="showTab('faq')">
+                    <i class="fas fa-question-circle"></i>
+                    <span>FAQ</span>
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="container" style="padding: 0 20px;">
+        
+        <!-- New PAN Card Tab -->
+        <div id="new-pan" class="tab-content active">
+            <h2>New PAN Card Application</h2>
+            <p>Apply for a new PAN (Permanent Account Number) card with all required documents and information.</p>
+            
+            <div class="requirements-grid">
+                <div class="requirement-card">
+                    <h3><i class="fas fa-user"></i> Personal Details</h3>
+                    <ul class="requirement-list">
+                        <li>Full Name (First, Middle, Last)</li>
+                        <li>Abbreviations of the name (if any)</li>
+                        <li>Other Names (if known by any other name previously)</li>
+                        <li>Gender</li>
+                        <li>Date of Birth (DOB)</li>
+                        <li>Father's Name (even for married women)</li>
+                        <li>Mother's Name (optional; can be printed on PAN)</li>
+                    </ul>
+                </div>
+                
+                <div class="requirement-card">
+                    <h3><i class="fas fa-address-book"></i> Contact Details</h3>
+                    <ul class="requirement-list">
+                        <li>Residential Address</li>
+                        <li>Office Address (if selected as communication address)</li>
+                        <li>Email ID</li>
+                        <li>Mobile Number</li>
+                    </ul>
+                </div>
+                
+                <div class="requirement-card">
+                    <h3><i class="fas fa-id-card"></i> Identity Proof (POI)</h3>
+                    <p style="margin-bottom: 15px; color: var(--light-text);">Any one of the following:</p>
+                    <ul class="requirement-list">
+                        <li>Aadhaar Card</li>
+                        <li>Voter ID</li>
+                        <li>Passport</li>
+                        <li>Driving License</li>
+                        <li>Ration Card with photo</li>
+                        <li>Government-issued photo ID card</li>
+                    </ul>
+                </div>
+                
+                <div class="requirement-card">
+                    <h3><i class="fas fa-home"></i> Address Proof (POA)</h3>
+                    <p style="margin-bottom: 15px; color: var(--light-text);">Any one of the following:</p>
+                    <ul class="requirement-list">
+                        <li>Aadhaar Card</li>
+                        <li>Electricity/Water Bill</li>
+                        <li>Bank Statement</li>
+                        <li>Passport</li>
+                        <li>Voter ID</li>
+                        <li>Property Tax Receipt</li>
+                    </ul>
+                </div>
+                
+                <div class="requirement-card">
+                    <h3><i class="fas fa-birthday-cake"></i> Date of Birth Proof</h3>
+                    <p style="margin-bottom: 15px; color: var(--light-text);">Any one of the following:</p>
+                    <ul class="requirement-list">
+                        <li>Birth Certificate</li>
+                        <li>Matriculation Certificate</li>
+                        <li>Passport</li>
+                        <li>Aadhaar Card</li>
+                        <li>Driving License</li>
+                    </ul>
+                </div>
+                
+                <div class="requirement-card">
+                    <h3><i class="fas fa-camera"></i> Additional Requirements</h3>
+                    <ul class="requirement-list">
+                        <li>Two recent passport-sized color photos (3.5 cm x 2.5 cm)</li>
+                        <li>Signature / Thumb Impression in specified boxes</li>
+                        <li>Aadhaar Linking (Mandatory if available)</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="apply-now-section">
+                <h3>Ready to Apply for New PAN Card?</h3>
+                <p>Fill out the form below with your details to start your PAN card application</p>
+                <button class="btn btn-accent btn-large" onclick="showApplicationForm('new-pan')">
+                    <i class="fas fa-paper-plane"></i>
+                    Start Application
+                </button>
+            </div>
+        </div>
+
+        <!-- PAN Correction Tab -->
+        <div id="pan-correction" class="tab-content">
+            <h2>PAN Card Correction</h2>
+            <p>Make corrections to your existing PAN card for name, address, or other details.</p>
+            
+            <div class="requirements-grid">
+                <div class="requirement-card">
+                    <h3><i class="fas fa-edit"></i> Correction Types</h3>
+                    <ul class="requirement-list">
+                        <li>Name Correction</li>
+                        <li>Date of Birth Correction</li>
+                        <li>Father's/Mother's Name Correction</li>
+                        <li>Address Change</li>
+                        <li>Signature Update</li>
+                        <li>Photo Update</li>
+                    </ul>
+                </div>
+                
+                <div class="requirement-card">
+                    <h3><i class="fas fa-file-alt"></i> Required Documents</h3>
+                    <ul class="requirement-list">
+                        <li>Original PAN Card copy</li>
+                        <li>Supporting documents for correction</li>
+                        <li>Identity Proof</li>
+                        <li>Address Proof (if address change)</li>
+                        <li>Recent passport-sized photos</li>
+                        <li>Proof for the correction needed</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="apply-now-section">
+                <h3>Need PAN Card Correction?</h3>
+                <p>Fill out the correction form with updated details and supporting documents</p>
+                <button class="btn btn-accent btn-large" onclick="showApplicationForm('correction')">
+                    <i class="fas fa-edit"></i>
+                    Start Correction Application
+                </button>
+            </div>
+        </div>
+
+        <!-- Track Application Tab -->
+        <div id="track-application" class="tab-content">
+            <div class="container">
+                <h2><i class="fas fa-search"></i> Track Your Application</h2>
+                <p>Enter your reference number to check the status of your PAN card application</p>
+                
+                <div class="tracking-form">
+                    <div class="form-group">
+                        <label for="trackingNumber">Reference Number</label>
+                        <input type="text" id="trackingNumber" placeholder="Enter your reference number (e.g., REF12345678)" required>
+                    </div>
+                    <button class="btn btn-accent" onclick="trackApplication()">
+                        <i class="fas fa-search"></i>
+                        Track Application
+                    </button>
+                </div>
+                
+                <div id="trackingResult" class="tracking-result" style="display: none;">
+                    <div class="result-card">
+                        <div class="result-header">
+                            <h3><i class="fas fa-info-circle"></i> Application Status</h3>
+                        </div>
+                        <div class="result-content">
+                            <div class="status-info">
+                                <div class="info-item">
+                                    <label>Application ID:</label>
+                                    <span id="trackedAppId">-</span>
+                                </div>
+                                <div class="info-item">
+                                    <label>Applicant Name:</label>
+                                    <span id="trackedApplicantName">-</span>
+                                </div>
+                                <div class="info-item">
+                                    <label>Status:</label>
+                                    <span id="trackedStatus" class="status-badge">-</span>
+                                </div>
+                                <div class="info-item">
+                                    <label>Submission Date:</label>
+                                    <span id="trackedSubmissionDate">-</span>
+                                </div>
+                                <div class="info-item">
+                                    <label>Estimated Completion:</label>
+                                    <span id="trackedCompletionDate">-</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="trackingError" class="error-message" style="display: none;">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <span>Application not found. Please check your reference number and try again.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fees Tab -->
+        <div id="fees" class="tab-content">
+            <h2>Fees & Charges</h2>
+            <p>Complete fee structure for PAN card services</p>
+            
+            <div class="fees-table">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Service Type</th>
+                            <th>Government Fee</th>
+                            <th>Service Charge</th>
+                            <th>Total Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>New PAN Card (Indian Address)</td>
+                            <td>₹93</td>
+                            <td>₹50</td>
+                            <td><strong>₹143</strong></td>
+                        </tr>
+                        <tr>
+                            <td>New PAN Card (Foreign Address)</td>
+                            <td>₹864</td>
+                            <td>₹100</td>
+                            <td><strong>₹964</strong></td>
+                        </tr>
+                        <tr>
+                            <td>PAN Card Correction</td>
+                            <td>₹93</td>
+                            <td>₹50</td>
+                            <td><strong>₹143</strong></td>
+                        </tr>
+                        <tr>
+                            <td>Duplicate PAN Card</td>
+                            <td>₹50</td>
+                            <td>₹50</td>
+                            <td><strong>₹100</strong></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <div style="margin-top: 30px; padding: 20px; background: var(--light-bg); border-radius: 10px;">
+                <h3 style="color: var(--primary-color); margin-bottom: 15px;">
+                    <i class="fas fa-info-circle"></i> Additional Information
+                </h3>
+                <ul style="color: var(--text-color); line-height: 1.8;">
+                    <li>All fees include GST as applicable</li>
+                    <li>Service charges cover application assistance and document verification</li>
+                    <li>Payment can be made via cash, card, or UPI</li>
+                    <li>No hidden charges - transparent pricing</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Process Tab -->
+        <div id="process" class="tab-content">
+            <h2>Application Process</h2>
+            <p>Step-by-step guide for PAN card application</p>
+            
+            <div class="process-steps">
+                <div class="process-step">
+                    <h3>Document Verification</h3>
+                    <p>Bring all required documents to our center. Our experts will verify and prepare your application with accurate details.</p>
+                </div>
+                
+                <div class="process-step">
+                    <h3>Form Filling</h3>
+                    <p>Complete Form 49A (for Indian citizens) or Form 49AA (for foreign citizens) with our assistance to ensure accuracy.</p>
+                </div>
+                
+                <div class="process-step">
+                    <h3>Fee Payment</h3>
+                    <p>Pay the applicable fees through cash, card, or UPI. Receive official receipt for your payment.</p>
+                </div>
+                
+                <div class="process-step">
+                    <h3>Biometric & Photo</h3>
+                    <p>Provide biometric details and recent photograph as per PAN card specifications.</p>
+                </div>
+                
+                <div class="process-step">
+                    <h3>Application Submission</h3>
+                    <p>Your application is submitted to NSDL/UTIITSL for processing. Receive acknowledgment number for tracking.</p>
+                </div>
+                
+                <div class="process-step">
+                    <h3>Processing & Delivery</h3>
+                    <p>Application is processed within 15-20 working days. PAN card is dispatched to your registered address via speed post.</p>
+                </div>
+            </div>
+            
+            <div style="margin-top: 40px; padding: 25px; background: linear-gradient(135deg, var(--success-color), #48BB78); color: white; border-radius: 15px; text-align: center;">
+                <h3 style="margin-bottom: 15px;"><i class="fas fa-clock"></i> Processing Time</h3>
+                <p style="font-size: 18px; margin: 0;">15-20 working days for normal processing</p>
+                <p style="font-size: 14px; margin: 10px 0 0 0; opacity: 0.9;">Track your application status with the acknowledgment number</p>
+            </div>
+        </div>
+
+        <!-- FAQ Tab -->
+        <div id="faq" class="tab-content">
+            <h2>Frequently Asked Questions</h2>
+            <p>Common questions about PAN card services</p>
+            
+            <div class="faq-item">
+                <button class="faq-question" onclick="toggleFAQ(this)">
+                    What is PAN and why is it required?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    PAN (Permanent Account Number) is a 10-digit alphanumeric identifier issued by the Income Tax Department. It's mandatory for financial transactions above certain limits and for filing income tax returns.
+                </div>
+            </div>
+            
+            <div class="faq-item">
+                <button class="faq-question" onclick="toggleFAQ(this)">
+                    Can I apply for PAN card online?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Yes, you can apply online through NSDL or UTIITSL websites. However, our center provides assistance with document verification and form filling to ensure accuracy.
+                </div>
+            </div>
+            
+            <div class="faq-item">
+                <button class="faq-question" onclick="toggleFAQ(this)">
+                    Is Aadhaar linking with PAN mandatory?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    Yes, as per government regulations, linking Aadhaar with PAN is mandatory. If you have an Aadhaar number, it must be provided during PAN application.
+                </div>
+            </div>
+            
+            <div class="faq-item">
+                <button class="faq-question" onclick="toggleFAQ(this)">
+                    What if I already have a PAN card but need corrections?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    You can apply for PAN correction using the same process. Bring your existing PAN card and supporting documents for the correction needed.
+                </div>
+            </div>
+            
+            <div class="faq-item">
+                <button class="faq-question" onclick="toggleFAQ(this)">
+                    How can I track my PAN application status?
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="faq-answer">
+                    You can track your application status using the acknowledgment number provided at the time of application on the NSDL or UTIITSL website.
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Related Services -->
+    <section style="padding: 60px 0; background: var(--light-bg);">
+        <div class="container">
+            <h2 style="text-align: center; color: var(--primary-color); margin-bottom: 40px;">Related Services</h2>
+            <div class="related-services">
+                <a href="#" class="related-service">
+                    <i class="fas fa-id-card"></i>
+                    <h3>Aadhaar Services</h3>
+                    <p>New registration and updates</p>
+                </a>
+                <a href="#" class="related-service">
+                    <i class="fas fa-file-alt"></i>
+                    <h3>Income Tax Return</h3>
+                    <p>ITR filing and consultancy</p>
+                </a>
+                <a href="#" class="related-service">
+                    <i class="fas fa-passport"></i>
+                    <h3>Passport Services</h3>
+                    <p>New passport and renewals</p>
+                </a>
+                <a href="#" class="related-service">
+                    <i class="fas fa-vote-yea"></i>
+                    <h3>Voter ID</h3>
+                    <p>Voter registration services</p>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer (simplified) -->
+    <footer class="footer">
+        <div class="container">
+            <div style="text-align: center; padding: 20px 0;">
+                <p>&copy; 2025 Jan Seva Kendra. All rights reserved.</p>
+                <p style="margin-top: 10px;">
+                    <a href="index.html" style="color: #CBD5E0; margin: 0 15px;">Home</a>
+                    <a href="#" style="color: #CBD5E0; margin: 0 15px;">Contact</a>
+                    <a href="#" style="color: #CBD5E0; margin: 0 15px;">Privacy Policy</a>
+                </p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Application Form Modal -->
+    <div id="applicationModal" class="application-modal">
+        <div class="application-modal-content">
+            <div class="application-modal-header">
+                <h2 id="formTitle">PAN Card Application Form</h2>
+                <button class="close-modal" onclick="closeApplicationForm()">&times;</button>
+            </div>
+            
+            <form id="panApplicationForm" class="application-form">
+                <!-- Personal Details Section -->
+                <div class="form-section">
+                    <h3><i class="fas fa-user"></i> Personal Details</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="firstName">First Name *</label>
+                            <input type="text" id="firstName" name="firstName" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="middleName">Middle Name</label>
+                            <input type="text" id="middleName" name="middleName">
+                        </div>
+                        <div class="form-group">
+                            <label for="lastName">Last Name *</label>
+                            <input type="text" id="lastName" name="lastName" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="nameAbbreviation">Name Abbreviation</label>
+                            <input type="text" id="nameAbbreviation" name="nameAbbreviation" placeholder="If any">
+                        </div>
+                        <div class="form-group">
+                            <label for="otherNames">Other Names</label>
+                            <input type="text" id="otherNames" name="otherNames" placeholder="Previously known by">
+                        </div>
+                        <div class="form-group">
+                            <label for="gender">Gender *</label>
+                            <select id="gender" name="gender" required>
+                                <option value="">Select Gender</option>
+                                <option value="male">Male</option>
+                                <option value="female">Female</option>
+                                <option value="transgender">Transgender</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="dateOfBirth">Date of Birth *</label>
+                            <input type="date" id="dateOfBirth" name="dateOfBirth" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="fatherName">Father's Name *</label>
+                            <input type="text" id="fatherName" name="fatherName" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="motherName">Mother's Name</label>
+                            <input type="text" id="motherName" name="motherName" placeholder="Optional">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contact Details Section -->
+                <div class="form-section">
+                    <h3><i class="fas fa-address-book"></i> Contact Details</h3>
+                    <div class="form-grid">
+                        <div class="form-group full-width">
+                            <label for="residentialAddress">Residential Address *</label>
+                            <textarea id="residentialAddress" name="residentialAddress" rows="3" required placeholder="Complete address with pincode"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="pincode">Pincode *</label>
+                            <input type="text" id="pincode" name="pincode" pattern="[0-9]{6}" maxlength="6" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="city">City *</label>
+                            <input type="text" id="city" name="city" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="state">State *</label>
+                            <input type="text" id="state" name="state" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="country">Country *</label>
+                            <input type="text" id="country" name="country" value="India" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="email">Email ID *</label>
+                            <input type="email" id="email" name="email" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="mobile">Mobile Number *</label>
+                            <input type="tel" id="mobile" name="mobile" pattern="[0-9]{10}" maxlength="10" required>
+                        </div>
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="sameAsResidential" name="sameAsResidential" onchange="toggleOfficeAddress()">
+                                Office address same as residential
+                            </label>
+                        </div>
+                        <div class="form-group full-width" id="officeAddressSection">
+                            <label for="officeAddress">Office Address</label>
+                            <textarea id="officeAddress" name="officeAddress" rows="2" placeholder="If different from residential address"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Document Details Section -->
+                <div class="form-section">
+                    <h3><i class="fas fa-file-alt"></i> Document Details</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="identityProof">Identity Proof *</label>
+                            <select id="identityProof" name="identityProof" required>
+                                <option value="">Select Identity Proof</option>
+                                <option value="aadhaar">Aadhaar Card</option>
+                                <option value="voter">Voter ID</option>
+                                <option value="passport">Passport</option>
+                                <option value="driving">Driving License</option>
+                                <option value="ration">Ration Card with Photo</option>
+                                <option value="govt_id">Government-issued Photo ID</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="identityNumber">Identity Proof Number *</label>
+                            <input type="text" id="identityNumber" name="identityNumber" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="addressProof">Address Proof *</label>
+                            <select id="addressProof" name="addressProof" required>
+                                <option value="">Select Address Proof</option>
+                                <option value="aadhaar">Aadhaar Card</option>
+                                <option value="electricity">Electricity Bill</option>
+                                <option value="water">Water Bill</option>
+                                <option value="bank">Bank Statement</option>
+                                <option value="passport">Passport</option>
+                                <option value="voter">Voter ID</option>
+                                <option value="property">Property Tax Receipt</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="dobProof">Date of Birth Proof *</label>
+                            <select id="dobProof" name="dobProof" required>
+                                <option value="">Select DOB Proof</option>
+                                <option value="birth">Birth Certificate</option>
+                                <option value="matriculation">Matriculation Certificate</option>
+                                <option value="passport">Passport</option>
+                                <option value="aadhaar">Aadhaar Card</option>
+                                <option value="driving">Driving License</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="aadhaarNumber">Aadhaar Number</label>
+                            <input type="text" id="aadhaarNumber" name="aadhaarNumber" pattern="[0-9]{12}" maxlength="12" placeholder="12-digit Aadhaar number">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- File Upload Section -->
+                <div class="form-section">
+                    <h3><i class="fas fa-upload"></i> Document Upload</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="identityFile">Identity Proof Document *</label>
+                            <input type="file" id="identityFile" name="identityFile" accept=".jpg,.jpeg,.png,.pdf" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="addressFile">Address Proof Document *</label>
+                            <input type="file" id="addressFile" name="addressFile" accept=".jpg,.jpeg,.png,.pdf" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="dobFile">DOB Proof Document *</label>
+                            <input type="file" id="dobFile" name="dobFile" accept=".jpg,.jpeg,.png,.pdf" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="photoFile">Passport Size Photo *</label>
+                            <input type="file" id="photoFile" name="photoFile" accept=".jpg,.jpeg,.png" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="signatureFile">Signature *</label>
+                            <input type="file" id="signatureFile" name="signatureFile" accept=".jpg,.jpeg,.png" required>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Terms and Conditions -->
+                <div class="form-section">
+                    <div class="terms-section">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="agreeTerms" name="agreeTerms" required>
+                            <span class="checkmark"></span>
+                            I agree to the <a href="#" target="_blank">Terms and Conditions</a> and confirm that all information provided is accurate and complete.
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Form Actions -->
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline" onclick="closeApplicationForm()">Cancel</button>
+                    <button type="submit" class="btn btn-accent">
+                        <i class="fas fa-paper-plane"></i>
+                        Submit Application
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Success Modal -->
+    <div id="successModal" class="success-modal">
+        <div class="success-modal-content">
+            <div class="success-icon">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <h2>Application Submitted Successfully!</h2>
+            <p>Your PAN card application has been received and is being processed.</p>
+            <div class="application-details">
+                <p><strong>Application ID:</strong> <span id="applicationId"></span></p>
+                <p><strong>Reference Number:</strong> <span id="referenceNumber"></span></p>
+                <p><strong>Processing Time:</strong> 15-20 working days</p>
+            </div>
+            <div class="success-actions">
+                <button class="btn btn-primary" onclick="downloadReceipt()">
+                    <i class="fas fa-download"></i>
+                    Download Receipt
+                </button>
+                <button class="btn btn-outline" onclick="closeSuccessModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Tab switching functionality
+        function showTab(tabId) {
+            // Hide all tab contents
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            
+            // Remove active class from all tabs
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            
+            // Show selected tab content
+            document.getElementById(tabId).classList.add('active');
+            
+            // Add active class to clicked tab
+            event.target.classList.add('active');
+
+            // Close mobile menu after selection
+            if (window.innerWidth <= 768) {
+                closeMobileMenu();
+            }
+        }
+
+        // Mobile menu toggle functionality
+        function toggleMobileMenu() {
+            const tabsMenu = document.getElementById('tabsMenu');
+            const toggleBtn = document.querySelector('.menu-toggle-btn');
+            const menuText = toggleBtn.querySelector('.menu-text');
+            
+            if (tabsMenu.classList.contains('mobile-open')) {
+                closeMobileMenu();
+            } else {
+                openMobileMenu();
+            }
+        }
+
+        function openMobileMenu() {
+            const tabsMenu = document.getElementById('tabsMenu');
+            const toggleBtn = document.querySelector('.menu-toggle-btn');
+            const menuText = toggleBtn.querySelector('.menu-text');
+            
+            tabsMenu.classList.add('mobile-open');
+            toggleBtn.classList.add('active');
+            menuText.textContent = 'Close';
+        }
+
+        function closeMobileMenu() {
+            const tabsMenu = document.getElementById('tabsMenu');
+            const toggleBtn = document.querySelector('.menu-toggle-btn');
+            const menuText = toggleBtn.querySelector('.menu-text');
+            
+            tabsMenu.classList.remove('mobile-open');
+            toggleBtn.classList.remove('active');
+            menuText.textContent = 'Menu';
+        }
+
+        // Close mobile menu when clicking outside
+        document.addEventListener('click', function(e) {
+            const serviceNav = document.querySelector('.service-nav');
+            const tabsMenu = document.getElementById('tabsMenu');
+            
+            if (!serviceNav.contains(e.target) && tabsMenu.classList.contains('mobile-open')) {
+                closeMobileMenu();
+            }
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', function() {
+            if (window.innerWidth > 768) {
+                closeMobileMenu();
+            }
+        });
+        
+        // FAQ toggle functionality
+        function toggleFAQ(element) {
+            const answer = element.nextElementSibling;
+            const icon = element.querySelector('i');
+            
+            if (answer.classList.contains('active')) {
+                answer.classList.remove('active');
+                icon.style.transform = 'rotate(0deg)';
+            } else {
+                // Close all other FAQs
+                document.querySelectorAll('.faq-answer').forEach(ans => {
+                    ans.classList.remove('active');
+                });
+                document.querySelectorAll('.faq-question i').forEach(ic => {
+                    ic.style.transform = 'rotate(0deg)';
+                });
+                
+                // Open clicked FAQ
+                answer.classList.add('active');
+                icon.style.transform = 'rotate(180deg)';
+            }
+        }
+        
+        // Show application form
+        function showApplicationForm(formType) {
+            const modal = document.getElementById('applicationModal');
+            const formTitle = document.getElementById('formTitle');
+            
+            if (formType === 'new-pan') {
+                formTitle.textContent = 'New PAN Card Application Form';
+            } else if (formType === 'correction') {
+                formTitle.textContent = 'PAN Card Correction Application Form';
+                // Add existing PAN number field for corrections
+                addPanCorrectionFields();
+            }
+            
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden'; // Prevent background scrolling
+        }
+        
+        // Close application form
+        function closeApplicationForm() {
+            const modal = document.getElementById('applicationModal');
+            modal.classList.remove('active');
+            document.body.style.overflow = 'auto';
+            
+            // Reset form
+            document.getElementById('panApplicationForm').reset();
+        }
+        
+        // Toggle office address section
+        function toggleOfficeAddress() {
+            const checkbox = document.getElementById('sameAsResidential');
+            const officeSection = document.getElementById('officeAddressSection');
+            
+            if (checkbox.checked) {
+                officeSection.style.display = 'none';
+            } else {
+                officeSection.style.display = 'block';
+            }
+        }
+        
+        // Add PAN correction specific fields
+        function addPanCorrectionFields() {
+            const personalSection = document.querySelector('.form-section');
+            
+            // Check if already added
+            if (document.getElementById('existingPan')) return;
+            
+            const panField = document.createElement('div');
+            panField.className = 'form-group';
+            panField.innerHTML = `
+                <label for="existingPan">Existing PAN Number *</label>
+                <input type="text" id="existingPan" name="existingPan" pattern="[A-Z]{5}[0-9]{4}[A-Z]{1}" maxlength="10" placeholder="ABCDE1234F" required>
+            `;
+            
+            const correctionField = document.createElement('div');
+            correctionField.className = 'form-group';
+            correctionField.innerHTML = `
+                <label for="correctionType">Type of Correction *</label>
+                <select id="correctionType" name="correctionType" required>
+                    <option value="">Select Correction Type</option>
+                    <option value="name">Name Correction</option>
+                    <option value="dob">Date of Birth Correction</option>
+                    <option value="father">Father's Name Correction</option>
+                    <option value="mother">Mother's Name Correction</option>
+                    <option value="address">Address Change</option>
+                    <option value="signature">Signature Update</option>
+                    <option value="photo">Photo Update</option>
+                </select>
+            `;
+            
+            personalSection.querySelector('.form-grid').prepend(correctionField);
+            personalSection.querySelector('.form-grid').prepend(panField);
+        }
+        
+        // Generate application ID and reference number
+        function generateApplicationNumber() {
+            const timestamp = Date.now();
+            const random = Math.floor(Math.random() * 10000);
+            const applicationId = `PAN${timestamp.toString().slice(-6)}${random.toString().padStart(4, '0')}`;
+            const referenceNumber = `REF${timestamp.toString().slice(-8)}`;
+            
+            return { applicationId, referenceNumber };
+        }
+        
+        // Simulate backend save using the new Backend API
+        async function saveToBackend(formData) {
+            try {
+                console.log('🔄 Using Jan Seva Kendra Backend API...');
+                
+                // Use the new backend API from backend-api.js
+                const result = await panBackendAPI.submitPANApplication(formData);
+                
+                return {
+                    applicationId: result.applicationId,
+                    referenceNumber: result.referenceNumber
+                };
+            } catch (error) {
+                console.error('❌ Backend API error:', error);
+                throw error;
+            }
+        }
+
+        // Track application status
+        async function trackApplication() {
+            const trackingInput = document.getElementById('trackingNumber');
+            const referenceNumber = trackingInput.value.trim();
+            
+            const trackingResult = document.getElementById('trackingResult');
+            const trackingError = document.getElementById('trackingError');
+            
+            // Hide previous results
+            trackingResult.style.display = 'none';
+            trackingError.style.display = 'none';
+            
+            if (!referenceNumber) {
+                alert('Please enter a reference number');
+                return;
+            }
+            
+            try {
+                console.log('🔍 Tracking application:', referenceNumber);
+                
+                // Use the backend API to track application
+                const result = await panBackendAPI.trackApplication(referenceNumber);
+                
+                if (result.found) {
+                    // Display tracking results
+                    document.getElementById('trackedAppId').textContent = referenceNumber;
+                    document.getElementById('trackedApplicantName').textContent = result.applicantName;
+                    document.getElementById('trackedStatus').textContent = result.status;
+                    document.getElementById('trackedSubmissionDate').textContent = new Date(result.submissionDate).toLocaleDateString();
+                    document.getElementById('trackedCompletionDate').textContent = new Date(result.estimatedCompletion).toLocaleDateString();
+                    
+                    trackingResult.style.display = 'block';
+                } else {
+                    trackingError.style.display = 'block';
+                }
+                
+            } catch (error) {
+                console.error('❌ Tracking error:', error);
+                trackingError.style.display = 'block';
+            }
+        }
+        
+        // Handle form submission
+        document.getElementById('panApplicationForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const submitBtn = this.querySelector('button[type="submit"]');
+            const originalText = submitBtn.innerHTML;
+            
+            // Show loading state
+            submitBtn.classList.add('loading');
+            submitBtn.disabled = true;
+            
+            try {
+                // Collect form data
+                const formData = new FormData(this);
+                const data = {};
+                
+                // Convert FormData to regular object
+                for (let [key, value] of formData.entries()) {
+                    if (data[key]) {
+                        // Handle multiple values (like checkboxes)
+                        if (Array.isArray(data[key])) {
+                            data[key].push(value);
+                        } else {
+                            data[key] = [data[key], value];
+                        }
+                    } else {
+                        data[key] = value;
+                    }
+                }
+                
+                // Save to backend
+                const result = await saveToBackend(data);
+                
+                // Show success modal
+                showSuccessModal(result.applicationId, result.referenceNumber);
+                
+                // Close application form
+                closeApplicationForm();
+                
+            } catch (error) {
+                alert('There was an error submitting your application. Please try again.');
+                console.error('Submission error:', error);
+            } finally {
+                // Reset button state
+                submitBtn.classList.remove('loading');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalText;
+            }
+        });
+        
+        // Show success modal
+        function showSuccessModal(applicationId, referenceNumber) {
+            const modal = document.getElementById('successModal');
+            document.getElementById('applicationId').textContent = applicationId;
+            document.getElementById('referenceNumber').textContent = referenceNumber;
+            
+            modal.classList.add('active');
+        }
+        
+        // Close success modal
+        function closeSuccessModal() {
+            const modal = document.getElementById('successModal');
+            modal.classList.remove('active');
+        }
+        
+        // Download receipt
+        function downloadReceipt() {
+            const applicationId = document.getElementById('applicationId').textContent;
+            const referenceNumber = document.getElementById('referenceNumber').textContent;
+            
+            // Create receipt content
+            const receiptContent = `
+                PAN CARD APPLICATION RECEIPT
+                ===========================
+                
+                Application ID: ${applicationId}
+                Reference Number: ${referenceNumber}
+                Date: ${new Date().toLocaleDateString()}
+                Time: ${new Date().toLocaleTimeString()}
+                
+                Service: PAN Card Application
+                Status: Submitted
+                Processing Time: 15-20 working days
+                
+                Thank you for choosing Jan Seva Kendra!
+                
+                Please keep this receipt for your records.
+                You can track your application status using the reference number.
+            `;
+            
+            // Create and download file
+            const blob = new Blob([receiptContent], { type: 'text/plain' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `PAN_Receipt_${applicationId}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }
+        
+        // Form validation enhancements
+        document.addEventListener('DOMContentLoaded', function() {
+            // Auto-format PAN number input
+            const panInput = document.getElementById('existingPan');
+            if (panInput) {
+                panInput.addEventListener('input', function(e) {
+                    this.value = this.value.toUpperCase();
+                });
+            }
+            
+            // Auto-format mobile number
+            const mobileInput = document.getElementById('mobile');
+            if (mobileInput) {
+                mobileInput.addEventListener('input', function(e) {
+                    this.value = this.value.replace(/\D/g, '');
+                });
+            }
+            
+            // Auto-format Aadhaar number
+            const aadhaarInput = document.getElementById('aadhaarNumber');
+            if (aadhaarInput) {
+                aadhaarInput.addEventListener('input', function(e) {
+                    this.value = this.value.replace(/\D/g, '');
+                });
+            }
+            
+            // Auto-format pincode
+            const pincodeInput = document.getElementById('pincode');
+            if (pincodeInput) {
+                pincodeInput.addEventListener('input', function(e) {
+                    this.value = this.value.replace(/\D/g, '');
+                });
+            }
+        });
+        
+        // Close modals when clicking outside
+        document.addEventListener('click', function(e) {
+            const applicationModal = document.getElementById('applicationModal');
+            const successModal = document.getElementById('successModal');
+            
+            if (e.target === applicationModal) {
+                closeApplicationForm();
+            }
+            
+            if (e.target === successModal) {
+                closeSuccessModal();
+            }
+        });
+        
+        // Smooth scrolling for navigation links
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                }
+            });
+        });
+    </script>
+</body>
+</html>

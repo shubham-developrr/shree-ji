@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jan Seva Kendra - Your One-Stop Solution for Government & Banking Services</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="styles.css" rel="stylesheet">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="header-container">
+            <div class="logo">
+                <div class="logo-icon">
+                    <i class="fas fa-landmark"></i>
+                </div>
+                <div class="logo-text">
+                    <h1>SHREEJI INTERNET</Script:src></h1>
+                    <p>Government & Banking Services</p>
+                </div>
+            </div>
+            
+            <div class="header-controls">
+                <div class="language-selector">
+                    <a href="#" class="active">English</a>
+                    <span>|</span>
+                    <a href="#" onclick="switchLanguage()">हिन्दी</a>
+                </div>
+                
+                <div class="font-adjuster">
+                    <button class="font-btn" onclick="adjustFontSize('small')" title="Decrease font size">A-</button>
+                    <button class="font-btn" onclick="adjustFontSize('medium')" title="Normal font size">A</button>
+                    <button class="font-btn" onclick="adjustFontSize('large')" title="Increase font size">A+</button>
+                </div>
+                
+                <div class="header-buttons">
+                    <a href="#" class="btn btn-outline">
+                        <i class="fas fa-user"></i>
+                        Login/Register
+                    </a>
+                    <a href="#contact" class="btn btn-accent">
+                        <i class="fas fa-phone"></i>
+                        Contact Us
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Banner -->
+    <section class="main-banner">
+        <div class="banner-container">
+            <div class="banner-content fade-in">
+                <h1>Your One-Stop Solution for Government & Banking Services</h1>
+                <p>Quick, reliable, and affordable services for all your government document and banking needs</p>
+                
+                <div class="search-container">
+                    <input type="text" class="search-bar" placeholder="Search for a service... (e.g., PAN Card, Aadhaar Update)" id="searchInput">
+                    <button class="search-btn" onclick="searchServices()">
+                        <i class="fas fa-search"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Quick Links Section -->
+    <section class="quick-links">
+        <div class="container">
+            <div class="section-title">
+                <h2>Popular Services</h2>
+                <p>Quick access to our most requested services</p>
+            </div>
+            
+            <div class="quick-grid">
+                <div class="quick-item slide-in" onclick="navigateToService('aadhaar')">
+                    <div class="quick-icon">
+                        <i class="fas fa-id-card"></i>
+                    </div>
+                    <h3>Aadhaar Card</h3>
+                    <p>New registration, updates, and corrections</p>
+                </div>
+                
+                <div class="quick-item slide-in" onclick="navigateToService('pan')">
+                    <div class="quick-icon">
+                        <i class="fas fa-credit-card"></i>
+                    </div>
+                    <h3>PAN Card</h3>
+                    <p>Apply for new PAN or make corrections</p>
+                </div>
+                
+                <div class="quick-item slide-in" onclick="navigateToService('bills')">
+                    <div class="quick-icon">
+                        <i class="fas fa-receipt"></i>
+                    </div>
+                    <h3>Bill Payment</h3>
+                    <p>Electricity, water, gas, and mobile bills</p>
+                </div>
+                
+                <div class="quick-item slide-in" onclick="navigateToService('banking')">
+                    <div class="quick-icon">
+                        <i class="fas fa-university"></i>
+                    </div>
+                    <h3>Banking</h3>
+                    <p>Account opening, money transfer, and more</p>
+                </div>
+                
+                <div class="quick-item slide-in" onclick="navigateToService('certificates')">
+                    <div class="quick-icon">
+                        <i class="fas fa-certificate"></i>
+                    </div>
+                    <h3>Certificates</h3>
+                    <p>Birth, death, caste, and income certificates</p>
+                </div>
+                
+                <div class="quick-item slide-in" onclick="navigateToService('voter')">
+                    <div class="quick-icon">
+                        <i class="fas fa-vote-yea"></i>
+                    </div>
+                    <h3>Voter ID</h3>
+                    <p>New voter registration and updates</p>
+                </div>
+                
+                <div class="quick-item slide-in" onclick="navigateToService('travel')">
+                    <div class="quick-icon">
+                        <i class="fas fa-train"></i>
+                    </div>
+                    <h3>Travel Tickets</h3>
+                    <p>Train, bus, and flight bookings</p>
+                </div>
+                
+                <div class="quick-item slide-in" onclick="navigateToService('schemes')">
+                    <div class="quick-icon">
+                        <i class="fas fa-hands-helping"></i>
+                    </div>
+                    <h3>Govt. Schemes</h3>
+                    <p>PM-Kisan, pension, and welfare schemes</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Services Section -->
+    <section class="services">
+        <div class="container">
+            <div class="section-title">
+                <h2>Our Services</h2>
+                <p>Comprehensive range of government and financial services</p>
+            </div>
+            
+            <div class="services-grid">
+                <div class="service-category fade-in">
+                    <h3>
+                        <i class="fas fa-landmark"></i>
+                        Government Services
+                    </h3>
+                    <ul class="service-list">
+                        <li>
+                            <a href="#">Passport Services</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Driving License</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Aadhaar Services</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">PAN Card Services</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Voter ID Services</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Income Tax Return</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                    </ul>
+                </div>
+                
+                <div class="service-category fade-in">
+                    <h3>
+                        <i class="fas fa-university"></i>
+                        Financial Services
+                    </h3>
+                    <ul class="service-list">
+                        <li>
+                            <a href="#">Money Transfer</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Account Opening</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Insurance Services</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Fixed Deposits</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Loan Applications</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Digital Banking</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                    </ul>
+                </div>
+                
+                <div class="service-category fade-in">
+                    <h3>
+                        <i class="fas fa-receipt"></i>
+                        Bill Payments & Recharge
+                    </h3>
+                    <ul class="service-list">
+                        <li>
+                            <a href="#">Electricity Bill</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Water Bill</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Gas Bill</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Mobile Recharge</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">DTH Recharge</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                        <li>
+                            <a href="#">Broadband Bills</a>
+                            <i class="fas fa-arrow-right service-arrow"></i>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- How It Works Section -->
+    <section class="how-it-works">
+        <div class="container">
+            <div class="section-title">
+                <h2>How It Works</h2>
+                <p>Simple 3-step process to get your work done</p>
+            </div>
+            
+            <div class="steps-grid">
+                <div class="step fade-in">
+                    <div class="step-number">1</div>
+                    <div class="step-icon">
+                        <i class="fas fa-search"></i>
+                    </div>
+                    <h3>Find Your Service</h3>
+                    <p>Browse our services or use the search bar to find exactly what you need</p>
+                </div>
+                
+                <div class="step fade-in">
+                    <div class="step-number">2</div>
+                    <div class="step-icon">
+                        <i class="fas fa-file-alt"></i>
+                    </div>
+                    <h3>Submit Documents</h3>
+                    <p>Provide the required documents and information for your selected service</p>
+                </div>
+                
+                <div class="step fade-in">
+                    <div class="step-number">3</div>
+                    <div class="step-icon">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <h3>Track Your Application</h3>
+                    <p>Monitor the progress of your application and receive updates via SMS/Email</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Announcements Section -->
+    <section class="announcements">
+        <div class="container">
+            <div class="section-title">
+                <h2>Important Announcements</h2>
+                <p>Stay updated with the latest news and updates</p>
+            </div>
+            
+            <div class="announcement-card fade-in">
+                <div class="announcement-header">
+                    <div class="announcement-icon">
+                        <i class="fas fa-bullhorn"></i>
+                    </div>
+                    <div>
+                        <h3>PM-Kisan Registration Extended</h3>
+                        <div class="announcement-date">Updated: September 10, 2025</div>
+                    </div>
+                </div>
+                <p>The last date for PM-Kisan Samman Nidhi registration has been extended to September 30, 2025. Farmers can still apply for the scheme benefits. <a href="#" style="color: var(--primary-color);">Read more...</a></p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer" id="contact">
+        <div class="container">
+            <div class="footer-grid">
+                <div class="footer-section">
+                    <h3>About Jan Seva Kendra</h3>
+                    <p>We are committed to providing quick, reliable, and affordable government and banking services to citizens. Our experienced team ensures that your documents are processed efficiently and securely.</p>
+                    <div class="social-links">
+                        <a href="#" class="social-link"><i class="fab fa-facebook-f"></i></a>
+                        <a href="#" class="social-link"><i class="fab fa-whatsapp"></i></a>
+                        <a href="#" class="social-link"><i class="fab fa-twitter"></i></a>
+                        <a href="#" class="social-link"><i class="fab fa-instagram"></i></a>
+                    </div>
+                </div>
+                
+                <div class="footer-section">
+                    <h3>Quick Links</h3>
+                    <ul>
+                        <li><a href="#">About Us</a></li>
+                        <li><a href="#">FAQ</a></li>
+                        <li><a href="#">Privacy Policy</a></li>
+                        <li><a href="#">Terms of Service</a></li>
+                        <li><a href="#">Refund Policy</a></li>
+                        <li><a href="#">Track Application</a></li>
+                    </ul>
+                </div>
+                
+                <div class="footer-section">
+                    <h3>Popular Services</h3>
+                    <ul>
+                        <li><a href="#">PAN Card</a></li>
+                        <li><a href="#">Aadhaar Card</a></li>
+                        <li><a href="#">Passport</a></li>
+                        <li><a href="#">Driving License</a></li>
+                        <li><a href="#">Bill Payments</a></li>
+                        <li><a href="#">Money Transfer</a></li>
+                    </ul>
+                </div>
+                
+                <div class="footer-section">
+                    <h3>Contact Information</h3>
+                    <div class="contact-info">
+                        <i class="fas fa-map-marker-alt"></i>
+                        <span>123 Main Street, City Center, State 123456</span>
+                    </div>
+                    <div class="contact-info">
+                        <i class="fas fa-phone"></i>
+                        <span>+91 98765 43210</span>
+                    </div>
+                    <div class="contact-info">
+                        <i class="fas fa-envelope"></i>
+                        <span>info@jansevakendra.com</span>
+                    </div>
+                    <div class="contact-info">
+                        <i class="fas fa-clock"></i>
+                        <span>Mon-Sat: 9:00 AM - 7:00 PM</span>
+                    </div>
+                    <a href="https://maps.google.com" target="_blank" class="btn btn-outline" style="margin-top: 15px;">
+                        <i class="fas fa-map"></i>
+                        View on Google Maps
+                    </a>
+                </div>
+            </div>
+            
+            <div class="footer-bottom">
+                <p>&copy; 2025 Jan Seva Kendra. All rights reserved. | Designed for better citizen services</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- JavaScript -->
+    <script src="script.js"></script>
+</body>
+</html>
