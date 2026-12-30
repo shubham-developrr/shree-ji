@@ -214,6 +214,7 @@ const topics: Record<string, [string, string]> = {
   other: ["अन्य", "Other"],
 };
 const events: Record<string, [string, string]> = {
+  downloadPdf: ["मूल PDF का अनुरोध", "Original PDF requested"],
   viewScan: ["दस्तावेज़ देखा", "Document viewed"],
   original: ["मूल कागज़ माँगा", "Original requested"],
   verified: ["दस्तावेज़ सत्यापित", "Document verified"],

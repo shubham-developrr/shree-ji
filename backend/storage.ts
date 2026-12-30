@@ -48,7 +48,11 @@ export function bucket(env: NodeJS.ProcessEnv) {
       const data = await client.send(new GetObjectCommand(target(key)), {
         abortSignal: AbortSignal.timeout(12000),
       });
-      if (!data.Body || !data.ContentLength || data.ContentLength > 7000000)
+      if (
+        !data.Body ||
+        !data.ContentLength ||
+        data.ContentLength > 8 * 1024 * 1024 + 28
+      )
         throw Error();
       return Buffer.from(await data.Body.transformToByteArray());
     },
@@ -106,13 +110,15 @@ export function hostedRPC(
     try {
       if (a === "create" && Array.isArray(p.files) && p.files.some(Boolean)) {
         const batch: { object_key: string; bytes: number; body: Buffer }[] = [];
-        const files = p.files.map((value) => {
+        const prepare = (value: string | null) => {
           if (!value) return null;
           const body = Buffer.from(value, "base64"),
             object_key = "scan/" + randomUUID();
           batch.push({ object_key, body, bytes: body.length });
           return object_key;
-        });
+        };
+        const files = p.files.map(prepare);
+        const pdfs = (p.pdfs as (string | null)[]).map(prepare);
         // Reserve before any PUT. A crashed or rolled-back write expires automatically.
         const reserved = await sql.begin(async (tx) => {
           await tx`select pg_advisory_xact_lock(414561)`;
@@ -129,7 +135,7 @@ export function hostedRPC(
         if (!reserved) return { error: "capacity" };
         const keys = batch.map((o) => o.object_key);
         const result = await sql.begin(async (tx) => {
-          const r = await invoke(tx, { ...p, files });
+          const r = await invoke(tx, { ...p, files, pdfs });
           // An idempotent replay returns an old slip without inserting the new keys.
           const linked =
             await tx`update centre.scan_objects o set due=s.expires from centre.scans s where s.encrypted=o.object_key and o.object_key in ${tx(keys)} returning o.object_key`;
@@ -149,7 +155,10 @@ export function hostedRPC(
           await sql`select coalesce(sum(bytes),0) as used from centre.scan_objects`;
         result.storage = { used: Number(row.used), capacity };
       }
-      if (a === "viewScan" && /^scan\/[a-f0-9-]{36}$/.test(result.encrypted)) {
+      if (
+        (a === "viewScan" || a === "downloadPdf") &&
+        /^scan\/[a-f0-9-]{36}$/.test(result.encrypted)
+      ) {
         result.encrypted = (await store.get(result.encrypted)).toString(
           "base64",
         );

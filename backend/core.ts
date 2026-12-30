@@ -1,4 +1,4 @@
-import { seal, unseal } from "./documents.ts";
+import { seal, unseal, openPdf } from "./documents.ts";
 import { validatePublish, validService } from "./content.ts";
 type RPC = (
   a: string,
@@ -54,6 +54,7 @@ export async function handle(
   const p = { ...source };
   delete p.digest;
   delete p.newref;
+  delete p.pdfs;
   const code = String(p.code || "");
   delete p.code;
   const client = await mac(secret, "client:" + ip);
@@ -77,21 +78,29 @@ export async function handle(
     );
   if (a === "create" && p.files !== undefined) {
     try {
-      p.files = await seal(p.files, secret, p.newref);
+      Object.assign(p, await seal(p.files, secret, p.newref));
     } catch {
       return { error: "documents" };
     }
   }
   if (
-    ["viewScan", "reviewScan"].includes(a) &&
+    ["viewScan", "reviewScan", "downloadPdf"].includes(a) &&
     (!actor ||
       typeof p.ref !== "string" ||
+      !/^\d{12}$/.test(p.ref) ||
       !Number.isInteger(p.index) ||
       p.index < 0 ||
       p.index > 4)
   )
     return { error: "forbidden" };
   const result = await run(a, p, actor, client);
+  if (a === "downloadPdf" && result.encrypted) {
+    try {
+      return { pdf: openPdf(result.encrypted, secret, p.ref, p.index) };
+    } catch {
+      return { error: "documents" };
+    }
+  }
   if (a === "viewScan" && result.encrypted) {
     try {
       const pages = unseal(result.encrypted, secret, p.ref, p.index);

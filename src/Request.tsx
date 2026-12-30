@@ -1,4 +1,4 @@
-import { Uploads, type Files } from "./Documents";
+import { Uploads, attachments, type Files } from "./Documents";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
@@ -271,7 +271,9 @@ function ServiceRequest({
       const payload = {
         service: service.id,
         ...(form ? { answers, version } : {}),
-        ...(requirements.length ? { files, version } : {}),
+        ...(requirements.length
+          ? { files: await attachments(files), version }
+          : {}),
         variant: pan ? choice : "",
         area: pan ? "" : choice,
         slot,
@@ -279,7 +281,14 @@ function ServiceRequest({
         consent: true,
         amount: quote.amount,
       };
-      const signature = JSON.stringify(payload);
+      const signature = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(JSON.stringify(payload)),
+          ),
+        ),
+      ).join("-");
       if (attempt.current?.signature !== signature) {
         attempt.current = { signature, key: crypto.randomUUID() };
       }
@@ -827,8 +836,8 @@ function ServiceRequest({
                     ))}
                     <small>
                       {t(
-                        "सहमति देने पर फ़ोटो सिंगापुर में एन्क्रिप्ट करके रखी जाएँगी। केवल संचालक और नियुक्त कर्मचारी इन्हें 7 दिन तक या आवेदन बंद होने तक देख सकते हैं।",
-                        "With consent, images are stored encrypted in Singapore. Only the owner and assigned operator can view them for up to 7 days or until closure, whichever comes first.",
+                        "सहमति देने पर फ़ोटो और मूल PDF सिंगापुर में एन्क्रिप्ट करके रखी जाएँगी। केवल संचालक और नियुक्त कर्मचारी इन्हें 7 दिन तक या आवेदन बंद होने तक देख सकते हैं और मूल PDF डाउनलोड कर सकते हैं।",
+                        "With consent, images and original PDFs are stored encrypted in Singapore. Only the owner and assigned operator can view documents and download original PDFs for up to 7 days or until closure, whichever comes first.",
                       )}
                     </small>
                   </div>

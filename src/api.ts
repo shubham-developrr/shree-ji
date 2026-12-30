@@ -111,6 +111,12 @@ export async function request(t: T, action: string, payload: any = {}) {
         ),
       },
     );
+    if (
+      action === "downloadPdf" &&
+      res.ok &&
+      res.headers.get("content-type") === "application/pdf"
+    )
+      return await res.blob();
     result = await res.json();
     if (!res.ok) throw Error();
   } catch {

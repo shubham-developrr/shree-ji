@@ -45,10 +45,22 @@ export function makeApp(opts: Options) {
 
     rateLimit({ windowMs: 60000, limit: 120 }),
   );
+  let inflight = 0;
   app.post(
     "/api/intake",
     rateLimit({ windowMs: 600000, limit: 15 }),
-    express.json({ limit: "6600kb", inflate: false }),
+    (req, res, next) => {
+      if (inflight >= 2) {
+        res.status(429).json({ error: "limit" });
+        return;
+      }
+      inflight++;
+      res.once("close", () => {
+        inflight--;
+      });
+      next();
+    },
+    express.json({ limit: "20mb", inflate: false }),
     (req, res, next) => {
       if (
         req.body?.action !== "create" ||
@@ -101,6 +113,16 @@ export function makeApp(opts: Options) {
       opts.upi,
       opts.run,
     );
+    if (Buffer.isBuffer(result.pdf)) {
+      res.set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="original.pdf"',
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(result.pdf);
+      return;
+    }
     res.json(result);
   });
   app.use(express.static("dist", { dotfiles: "deny" }));

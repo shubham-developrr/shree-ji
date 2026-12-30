@@ -29,12 +29,14 @@ createServer(async (req, res) => {
     res.end();
     return;
   }
-  res.writeHead(200, {
-    "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Headers": "content-type,authorization",
-    "Cache-Control": "no-store",
-    "Content-Type": "application/json",
-  });
+  res.setHeaders(
+    new Headers({
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Headers": "content-type,authorization",
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json",
+    }),
+  );
   if (req.method === "OPTIONS") {
     res.end();
     return;
@@ -44,7 +46,7 @@ createServer(async (req, res) => {
     req.setEncoding("utf8");
     for await (const part of req) {
       body += part;
-      if (body.length > 6700000) throw Error();
+      if (body.length > 20971520) throw Error();
     }
     const result = await handle(
       JSON.parse(body),
@@ -62,6 +64,12 @@ createServer(async (req, res) => {
         return rows[0].r;
       },
     );
+    if (Buffer.isBuffer(result.pdf)) {
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", "attachment");
+      res.end(result.pdf);
+      return;
+    }
     res.end(JSON.stringify(result));
   } catch (e) {
     console.error("Local request failed");

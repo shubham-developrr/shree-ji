@@ -1,3 +1,4 @@
+import { samplePdf } from "./pdf.ts";
 import sharp from "sharp";
 import { services } from "../src/catalog.ts";
 import test from "node:test";
@@ -122,6 +123,53 @@ test("Hosted API requires MFA, handles sign-out and rejects replay, training tok
     assert.equal(
       (await (await post("portal", lookup)).json()).error,
       "forbidden",
+    );
+    assert.equal(
+      (
+        await (
+          await post("portal", { ...lookup, action: "downloadPdf" }, token)
+        ).json()
+      ).error,
+      "documents",
+    );
+    const original = samplePdf();
+    const submit = (pdf: Buffer) =>
+      post("intake", {
+        action: "create",
+        payload: {
+          key: crypto.randomUUID(),
+          consent: true,
+          area: "sadar",
+          amount: 0,
+          service,
+          version: 1,
+          files: [{ pdf: pdf.toString("base64") }],
+        },
+      }).then((r) => r.json());
+    assert.equal(
+      (await submit(Buffer.from("%PDF-1.7 invalid %%EOF"))).error,
+      "documents",
+    );
+    const record = await submit(original);
+    assert.ok(record.ref, JSON.stringify(record));
+    const download = {
+      action: "downloadPdf",
+      payload: { ref: record.ref, index: 0 },
+    };
+    assert.equal(
+      (await (await post("portal", download)).json()).error,
+      "forbidden",
+    );
+    const attachment = await post("portal", download, token);
+    assert.equal(attachment.headers.get("content-type"), "application/pdf");
+    assert.equal(attachment.headers.get("cache-control"), "no-store");
+    assert.match(attachment.headers.get("content-disposition")!, /^attachment/);
+    assert.equal(attachment.headers.get("x-content-type-options"), "nosniff");
+    assert.deepEqual(Buffer.from(await attachment.arrayBuffer()), original);
+    await db.exec("update centre.scans set expires=now()-interval '1 minute'");
+    assert.equal(
+      (await (await post("portal", download, token)).json()).error,
+      "documents",
     );
     assert.equal((await post("logout", {}, token)).status, 204);
     assert.equal(

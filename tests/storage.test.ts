@@ -1,3 +1,4 @@
+import { samplePdf } from "./pdf.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
@@ -105,6 +106,46 @@ test("Private object storage, multiple pages, replay, rollback and closure", asy
       await api("stage", { ref: slip.ref, stage: "cancelled" }),
       {},
     );
+    for (let i = 0; i < 30 && objects.size; i++)
+      await new Promise((r) => setTimeout(r, 50));
+    assert.equal(objects.size, 0);
+    const original = samplePdf();
+    const newDraft = {
+      ...draft,
+      key: crypto.randomUUID(),
+      files: [{ pdf: original.toString("base64") }],
+    };
+    const record = await api("create", newDraft, null);
+    assert.ok(record.ref, JSON.stringify(record));
+    assert.equal(objects.size, 2);
+    const req = { ref: record.ref, index: 0 };
+    const cashier = "cashier@example.invalid";
+    await api("member", { email: cashier, role: "cashier" });
+    assert.equal((await api("downloadPdf", req, cashier)).error, "forbidden");
+    assert.deepEqual((await api("downloadPdf", req)).pdf, original);
+    const operator = "operator@example.invalid";
+    await api("member", { email: operator, role: "operator" });
+    assert.equal((await api("downloadPdf", req, operator)).error, "forbidden");
+    await api("assign", { ref: req.ref, email: operator });
+    assert.deepEqual((await api("downloadPdf", req, operator)).pdf, original);
+    assert.ok((await api("viewScan", req)).image);
+    assert.equal(
+      (await api("viewScan", { ...req, index: 5 })).error,
+      "forbidden",
+    );
+    const requests =
+      await sql`select actor from centre.audit where action='downloadPdf' and ref=${req.ref}`;
+    assert.equal(requests.length, 2);
+    await api("assign", { ref: req.ref, email: "owner@example.invalid" });
+    assert.equal((await api("downloadPdf", req, operator)).error, "forbidden");
+    const [obj] = await sql`select encrypted from centre.scans where idx=5`;
+    objects.get(obj.encrypted)![18] ^= 1;
+    assert.equal((await api("downloadPdf", req)).error, "documents");
+    assert.deepEqual(
+      await api("stage", { ref: req.ref, stage: "cancelled" }),
+      {},
+    );
+    assert.equal((await api("downloadPdf", req)).error, "documents");
     for (let i = 0; i < 30 && objects.size; i++)
       await new Promise((r) => setTimeout(r, 50));
     assert.equal(objects.size, 0);

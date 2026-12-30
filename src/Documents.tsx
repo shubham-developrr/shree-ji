@@ -98,7 +98,21 @@ async function convert(file: File) {
     image.close();
   }
 }
-export type Files = (string[] | null)[];
+export type Files = ({ pages: string[]; original?: File } | null)[];
+export async function attachments(files: Files) {
+  return Promise.all(
+    files.map(async (file) => {
+      if (!file?.original) return file?.pages ?? null;
+      const pdf = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.onerror = () => reject(Error());
+        reader.readAsDataURL(file.original!);
+      });
+      return { pdf };
+    }),
+  );
+}
 function Pager({
   pages,
   t,
@@ -156,8 +170,8 @@ export function Uploads({
       <legend>{t("दस्तावेज़ अपलोड", "Document uploads")}</legend>
       <small>
         {t(
-          "JPG, PNG या PDF, प्रति फ़ाइल 8 MB तक। प्रति PDF अधिकतम 8 पृष्ठ, पूरे आवेदन में 10 पृष्ठ। केवल पृष्ठों की तस्वीरें भेजी जाएँगी। आधार, पहचान पत्र या बैंक विवरण न भेजें।",
-          "JPG, PNG or PDF up to 8 MB each. Up to 8 pages per PDF and 10 pages total. Only page images are sent. Do not send Aadhaar, IDs or bank details.",
+          "JPG, PNG या PDF, प्रति फ़ाइल 8 MB तक। प्रति PDF अधिकतम 8 पृष्ठ, पूरे आवेदन में 10 पृष्ठ। मूल PDF भी रखी जाएगी। सभी PDF मिलाकर 12 MB तक। आधार, पहचान पत्र या बैंक विवरण न भेजें।",
+          "JPG, PNG or PDF up to 8 MB each. Up to 8 pages per PDF and 10 pages total. Original PDFs are retained. All PDFs combined must fit within 12 MB. Do not send Aadhaar, IDs or bank details.",
         )}
       </small>
       {items.map((d, i) => (
@@ -181,13 +195,30 @@ export function Uploads({
                   try {
                     const next = [...files];
                     const left =
-                      10 - files.reduce((n, f) => n + (f?.length ?? 0), 0);
+                      10 -
+                      files.reduce((n, f) => n + (f?.pages.length ?? 0), 0);
                     if (!left || file.size > 8 * 1024 * 1024) throw Error();
-                    next[i] =
+                    const isPdf =
                       file.type === "application/pdf" ||
-                      /\.pdf$/i.test(file.name)
-                        ? await (await import("./pdf")).rasterize(file, left)
-                        : [await convert(file)];
+                      /\.pdf$/i.test(file.name);
+                    if (
+                      isPdf &&
+                      file.size +
+                        files.reduce(
+                          (sum, f) => sum + (f?.original?.size ?? 0),
+                          0,
+                        ) >
+                        12 * 1024 * 1024
+                    )
+                      throw Error();
+                    next[i] = isPdf
+                      ? {
+                          pages: await (
+                            await import("./pdf")
+                          ).rasterize(file, left),
+                          original: file,
+                        }
+                      : { pages: [await convert(file)] };
                     set(next);
                   } catch {
                     fail(true);
@@ -203,7 +234,7 @@ export function Uploads({
             <div>
               <Pager
                 t={t}
-                pages={files[i]!}
+                pages={files[i]!.pages}
                 render={(image) => (
                   <img
                     alt={t(...d.label)}
@@ -238,6 +269,7 @@ export function Uploads({
 }
 
 export type Scan = Requirement & {
+  hasPdf?: boolean;
   status: "pending" | "verified" | "original" | "omitted";
 };
 export function ReviewScans({
@@ -257,6 +289,7 @@ export function ReviewScans({
   closed: boolean;
   expires: string;
 }) {
+  const [saving, save] = useState(false);
   const [zoom, enlarge] = useState(false);
   const [preview, show] = useState<{ index: number; pages: string[] } | null>(
     null,
@@ -295,7 +328,7 @@ export function ReviewScans({
       <h3>{t("दस्तावेज़ जाँच", "Document review")}</h3>
       <small>
         {closed
-          ? t("फ़ोटो हटा दी गई हैं।", "Images removed.")
+          ? t("दस्तावेज़ों तक पहुँच बंद है।", "Document access has ended.")
           : expired
             ? t("समय समाप्त। मूल कागज़ जाँचें।", "Images expired. Check originals.")
             : t(
@@ -326,6 +359,66 @@ export function ReviewScans({
           </span>
           {!closed && d.status !== "omitted" && (
             <>
+              {d.hasPdf && !expired && (
+                <>
+                  <small>
+                    {t(
+                      "हस्ताक्षर की वैधता के लिए मूल फ़ाइल विश्वसनीय PDF रीडर में जाँचें।",
+                      "Check signature validity in a trusted PDF reader. The portal does not validate signatures.",
+                    )}
+                  </small>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      if (
+                        !window.confirm(
+                          t(
+                            "यह आवेदक की मूल PDF है। केवल अधिकृत डिवाइस पर सहेजें। पोर्टल की समय सीमा डाउनलोड की गई प्रति पर लागू नहीं होती। काम के बाद प्रति मिटाएँ।",
+                            "This is an untrusted applicant file. Save only on an authorized device. Downloaded copies do not expire with the portal. Delete the local copy after use.",
+                          ),
+                        )
+                      )
+                        return;
+                      hide();
+                      fail(false);
+                      save(true);
+                      const n = request.current;
+                      try {
+                        const file = await api("downloadPdf", {
+                          ref: id,
+                          index,
+                        });
+                        if (
+                          n !== request.current ||
+                          document.hidden ||
+                          Date.parse(expires) <= Date.now()
+                        )
+                          return;
+                        if (
+                          !(file instanceof Blob) ||
+                          file.type !== "application/pdf"
+                        )
+                          throw Error();
+                        const url = URL.createObjectURL(file);
+                        const a = document.createElement("a");
+                        a.download = "document-" + (index + 1) + ".pdf";
+                        a.href = url;
+                        a.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 30000);
+                      } catch {
+                        fail(true);
+                      } finally {
+                        save(false);
+                      }
+                    }}
+                  >
+                    {saving
+                      ? t("डाउनलोड हो रहा है…", "Downloading…")
+                      : t("मूल PDF डाउनलोड करें", "Download original PDF")}
+                  </button>
+                </>
+              )}
               {!expired && (
                 <button
                   type="button"
@@ -398,7 +491,10 @@ export function ReviewScans({
       ))}
       {error && (
         <small role="alert">
-          {t("फ़ोटो नहीं खुली। पहुँच जाँचें।", "Unable to open image. Check access.")}
+          {t(
+            "दस्तावेज़ नहीं मिला। पहुँच जाँचें।",
+            "Unable to retrieve document. Check access.",
+          )}
         </small>
       )}
     </section>

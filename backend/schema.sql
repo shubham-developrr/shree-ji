@@ -37,7 +37,7 @@ declare
  dest text:=p->>'stage'; method text:=p->>'method'; bank text; receipt bigint;
  amt_cash int; amt_upi int; locked boolean; changed boolean; oldprice jsonb;
 begin
- if a in ('create','desk','viewScan','config') then delete from scans where expires<=now();end if;
+ if a in ('create','desk','viewScan','downloadPdf','config') then delete from scans where expires<=now();end if;
  select role into rights from members where email=who and role <> 'disabled';
  if a='picture' then
    return coalesce((select jsonb_build_object('picture',picture) from website where key=setting and key in ('banner1','banner2','banner3') and (rights='owner' or value->>'enabled'='true')), '{}');
@@ -94,9 +94,9 @@ begin
    for idx in 0..jsonb_array_length(requirements)-1 loop
      field:=requirements->idx;
      if attachments->>idx is null and field->>'required'='true' then return '{"error":"documents"}';end if;
-     scans:=scans||jsonb_build_array(field||jsonb_build_object('status',case when attachments->>idx is null then 'omitted' else 'pending' end));
+     scans:=scans||jsonb_build_array(field||jsonb_build_object('hasPdf',(p->'pdfs'->>idx) is not null,'status',case when attachments->>idx is null then 'omitted' else 'pending' end));
    end loop;
-   if scans<>'[]' and not exists(select from jsonb_array_elements_text(attachments) f where f like 'scan/%') and (select coalesce(sum(octet_length(encrypted)),0) from centre.scans)+octet_length(attachments::text)>94371840 then return '{"error":"capacity"}';end if;
+   if scans<>'[]' and not exists(select from jsonb_array_elements_text(attachments) f where f like 'scan/%') and (select coalesce(sum(octet_length(encrypted)),0) from centre.scans)+octet_length(attachments::text)+coalesce(octet_length((p->'pdfs')::text),0)>94371840 then return '{"error":"capacity"}';end if;
    if custom then
      form:=listing->'form';
      if form->>'enabled' is distinct from 'true' then return '{"error":"invalid"}';end if;
@@ -138,10 +138,13 @@ begin
    if custom then
      c:=c||jsonb_build_object('serviceLabel',jsonb_build_array(listing->'hi',listing->'en'),'formVersion',rev,'fields',form->'fields','answers',answers,'steps',form->'steps','pos',0,'seq',0);
    end if;
-   if scans<>'[]' then c:=c||jsonb_build_object('documents',scans,'expires',now()+interval '7 days','consentVersion',2);end if;
+   if scans<>'[]' then c:=c||jsonb_build_object('documents',scans,'expires',now()+interval '7 days','consentVersion',case when exists(select from jsonb_array_elements_text(p->'pdfs') f where f is not null) then 3 else 2 end);end if;
    insert into cases(ref,request_id,verifier,item) values(r,(p->>'key')::uuid,p->>'digest',c);
    insert into centre.scans(ref,idx,encrypted,expires)
      select r,(i-1)::int,enc,now()+interval '7 days' from jsonb_array_elements_text(attachments) with ordinality as files(enc,i) where enc is not null;
+   -- Original PDFs occupy separate encrypted slots 5–9. Existing previews use 0–4.
+   insert into centre.scans(ref,idx,encrypted,expires)
+     select r,(i+4)::int,enc,now()+interval '7 days' from jsonb_array_elements_text(p->'pdfs') with ordinality as files(enc,i) where enc is not null;
    insert into audit(actor,action,ref) values(coalesce(who,'citizen'),'new',r);
    return jsonb_build_object('ref',r,'amount',fee,'slot',slot);
  end if;
@@ -161,14 +164,15 @@ begin
      'timeline',(select jsonb_agg(jsonb_build_object('stage',action,'at',at,'label',detail->'label','suffix',case when action='filed' then detail->>'suffix' end) order by id) from audit where ref=r and action in ('new','review','missing','ready','filed','approved','rejected','delivered','cancelled')),
      'updated',(select max(at) from audit where ref=r),'tickets',coalesce((select jsonb_agg(jsonb_build_object('topic',topic,'resolved',resolved)) from tickets where ref=r),'[]'));
  end if;
- if a in ('viewScan','reviewScan') then
+ if a in ('viewScan','reviewScan','downloadPdf') then
     select item into c from cases where ref=r and (rights='owner' or (rights='operator' and item->>'assigned'=who)) for update;
     if not found then return '{"error":"forbidden"}';end if;
     idx:=(p->>'index')::int;
     scan_status:=c->'documents'->idx->>'status';
     if scan_status is null or scan_status='omitted' or c->>'stage' in ('delivered','cancelled','rejected') then return '{"error":"documents"}';end if;
-    if a='viewScan' then
-      select x.encrypted into image_data from centre.scans x where x.ref=r and x.idx=(p->>'index')::int and expires>now();
+    if a in ('viewScan','downloadPdf') then
+      if idx not between 0 and 4 then return '{"error":"forbidden"}';end if;
+      select x.encrypted into image_data from centre.scans x where x.ref=r and x.idx=(p->>'index')::int+(case when a='downloadPdf' then 5 else 0 end) and expires>now();
       if not found then return '{"error":"documents"}';end if;
       insert into audit(actor,action,ref,detail) values(who,a,r,jsonb_build_object('index',idx));
       return jsonb_build_object('encrypted',image_data);

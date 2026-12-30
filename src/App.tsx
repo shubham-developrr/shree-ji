@@ -800,8 +800,8 @@ export default function App({ english = false }: { english?: boolean }) {
                   [
                     t("आपकी गोपनीयता", "Your privacy"),
                     t(
-                      "केंद्र आपके फ़ॉर्म के उत्तर, सेवा, मुलाकात, भुगतान और स्थिति का रिकॉर्ड रखता है। यहाँ पहचान पत्र अपलोड न करें। सुधार या रिकॉर्ड हटाने के लिए केंद्र से संपर्क करें।",
-                      "We retain form answers, service, visit, payment and status records. Do not upload IDs. Contact the centre for correction or deletion requests.",
+                      "केंद्र आपके फ़ॉर्म के उत्तर, सेवा, मुलाकात, भुगतान और स्थिति का रिकॉर्ड रखता है। मूल PDF सिंगापुर में एन्क्रिप्ट करके रखी जाती हैं। संचालक और नियुक्त कर्मचारी इन्हें आवेदन बंद होने या 7 दिन तक, जो पहले हो, डाउनलोड कर सकते हैं। यहाँ पहचान पत्र अपलोड न करें। सुधार या रिकॉर्ड हटाने के लिए केंद्र से संपर्क करें।",
+                      "We retain form answers, service, visit, payment and status records. Original PDFs are encrypted in Singapore. The owner and assigned operator may download them for up to seven days or until closure, whichever comes first. Do not upload IDs. Contact the centre for correction or deletion requests.",
                     ),
                   ],
                 ].map(([label, body]) => (
