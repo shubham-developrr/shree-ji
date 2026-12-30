@@ -9,7 +9,22 @@ export type Banner = {
   image?: boolean;
 };
 export const standardIds = ["income", "caste", "domicile", "pan"];
+export function applies(fields: Field[], answers: string[], index: number) {
+  const match = fields[index].requiredFor;
+  return (
+    !match ||
+    fields
+      .slice(0, index)
+      .some(
+        (f, j) =>
+          f.type === "select" &&
+          answers[j] !== "" &&
+          f.options[Number(answers[j])]?.[1] === match,
+      )
+  );
+}
 export type Field = {
+  requiredFor?: string;
   label: Pair;
   type:
     | "text"

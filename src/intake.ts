@@ -5,11 +5,25 @@ const field = (
   type: Field["type"] = "text",
   required = true,
 ): Field => ({ label: pair(label), type, required, options: [] });
+const follow = (
+  choice: string,
+  label: string,
+  type: Field["type"] = "text",
+): Field => ({ ...field(label, type), requiredFor: choice });
 const optional = (label: string) => field(label, "text", false);
 const select = (label: string, ...choices: string[]): Field => ({
   ...field(label, "select"),
   options: choices.map(pair),
 });
+const region = select("क्षेत्र|Area", "ग्रामीण|Rural", "शहरी|Urban");
+const registered = select(
+  "पंजीकृत मोबाइल उपलब्ध है?|Registered mobile available?",
+  "हाँ|Yes",
+  "नहीं|No",
+  "पता नहीं|Unsure",
+);
+const availability = (s: string) =>
+  select(s, "हाँ|Yes", "नहीं|No", "पता नहीं|Unsure");
 const detail = (s: string) => field(s, "textarea");
 const name = field(
   "आवेदक का पूरा नाम (प्रमाण के अनुसार)|Applicant’s full name as on proof",
@@ -55,6 +69,12 @@ const person = [
   optional("अंग्रेज़ी में पूरा नाम|Full name in English"),
   field("थाना और ब्लॉक / नगर निकाय|Police station and block or local body"),
   optional("माता / पिता / जीवनसाथी का अन्य नाम|Other parent or spouse’s name"),
+];
+const localArea = [
+  region,
+  field(
+    "ग्राम पंचायत व मजरा या नगर और वार्ड|Gram panchayat and hamlet or town and ward",
+  ),
 ];
 const eventType = task(
   "नया पंजीकरण|New registration",
@@ -117,6 +137,13 @@ const fields: Record<string, Field[]> = {
     ),
     income,
     purpose,
+    ...localArea,
+    field(
+      "कमाने वाले सदस्यों के नाम, संबंध और आय का स्रोत|Earning members, relationship and income source",
+    ),
+    optional(
+      "खेती है तो भूमि क्षेत्रफल, इकाई और फसल|If farming, land area, unit and crops",
+    ),
   ],
   caste: [
     ...person,
@@ -139,6 +166,14 @@ const fields: Record<string, Field[]> = {
       "पुष्टि चाहिए|Need help",
     ),
     purpose,
+    ...localArea,
+    optional(
+      "जाति के प्रमाण का जारीकर्ता और संबंध|Issuer of caste evidence and relationship",
+    ),
+    follow(
+      "OBC",
+      "क्रीमी लेयर संबंधी स्थिति या ‘पता नहीं’|Creamy layer status or ‘unsure’",
+    ),
   ],
   domicile: [
     ...person,
@@ -148,6 +183,8 @@ const fields: Record<string, Field[]> = {
     field("जन्म का स्थान और ज़िला|Place and district of birth"),
     work,
     purpose,
+    ...localArea,
+    optional("विद्यार्थी हैं तो संस्थान और कक्षा|If studying, institution and class"),
   ],
   pan: [
     name,
@@ -160,12 +197,45 @@ const fields: Record<string, Field[]> = {
     field("नागरिकता|Citizenship"),
     address,
     pin,
-    email,
+    { ...email, required: true },
+    select(
+      "निवास की स्थिति|Residential status",
+      "निवासी|Resident",
+      "सामान्यतः निवासी नहीं|Not ordinarily resident",
+      "अनिवासी|Non-resident",
+      "पता नहीं|Unsure",
+    ),
+    select(
+      "एकल अभिभावक?|Single parent?",
+      "केवल माता|Mother only",
+      "केवल पिता|Father only",
+      "नहीं|No",
+    ),
+    select(
+      "कार्ड पर किसका नाम छपे?|Parent to print on card",
+      "माता|Mother",
+      "पिता|Father",
+    ),
+    select(
+      "पत्राचार का पता|Communication address",
+      "निवास|Residence",
+      "कार्यालय|Office",
+    ),
+    follow(
+      "Office",
+      "कार्यालय का नाम, पता और पिन कोड|Office name, address and postal code",
+      "textarea",
+    ),
+    optional("पूर्व नाम, यदि कोई हो|Former name if any"),
     select(
       "आवेदक|Applicant",
       "भारतीय वयस्क|Indian adult",
       "नाबालिग|Minor",
       "अन्य • परामर्श|Other • consultation",
+    ),
+    follow(
+      "Minor",
+      "प्रतिनिधि का नाम और संबंध|Representative’s name and relationship",
     ),
     field("आय का स्रोत (लागू न हो तो ‘नहीं’)|Source of income or none"),
     select(
@@ -188,7 +258,18 @@ const fields: Record<string, Field[]> = {
     relation,
     address,
     pin,
-    optional("यदि सुधार है तो सही विवरण|Correct details if amending"),
+    follow(
+      "Correction",
+      "क्या बदलना है और सही विवरण|Fields to correct and new values",
+      "textarea",
+    ),
+    follow("Delayed registration", "देरी का कारण|Reason for delay"),
+    optional(
+      "माता का सामान्य निवास • गाँव या शहर, ज़िला और राज्य|Mother’s usual residence, district and state",
+    ),
+    optional("माता-पिता की शिक्षा और व्यवसाय|Parents’ education and occupations"),
+    optional("सूचना देने वाले का नाम, यदि अलग हो|Informant’s name if different"),
+    email,
   ],
   death: [
     eventType,
@@ -207,7 +288,21 @@ const fields: Record<string, Field[]> = {
     address,
     pin,
     relation,
-    optional("यदि सुधार है तो सही विवरण|Correct details if amending"),
+    follow(
+      "Correction",
+      "क्या बदलना है और सही विवरण|Fields to correct and new values",
+      "textarea",
+    ),
+    follow("Delayed registration", "देरी का कारण|Reason for delay"),
+    optional(
+      "मृतक का स्थायी पता, यदि अलग हो|Permanent address of deceased if different",
+    ),
+    optional("मृतक का व्यवसाय|Occupation of deceased"),
+    optional(
+      "माता, पिता और जीवनसाथी के नाम, जहाँ लागू हो|Parents’ and spouse’s names where applicable",
+    ),
+    optional("सूचना देने वाले का नाम, यदि अलग हो|Informant’s name if different"),
+    email,
   ],
   voter: [
     task(
@@ -224,8 +319,29 @@ const fields: Record<string, Field[]> = {
     field("इस पते पर कब से हैं? महीना और वर्ष|Resident since • month and year"),
     field("जन्म स्थान, ज़िला और राज्य|Place, district and state of birth"),
     optional("विधानसभा क्षेत्र|Assembly constituency"),
+    field(
+      "आवेदक और रिश्तेदार का नाम अंग्रेज़ी में|Applicant and relative names in English",
+    ),
     optional(
-      "पुराना पता या सुधार का विवरण|Previous address or correction details",
+      "इसी पते पर पंजीकृत परिवार सदस्य का नाम व संबंध|Enrolled family member at same address and relationship",
+    ),
+    follow(
+      "First registration • Form 6",
+      "नागरिकता और पहली बार पंजीकरण की स्थिति|Citizenship and first enrolment status",
+    ),
+    follow(
+      "Shift residence • Form 8",
+      "पुराना पूरा पता और निर्वाचन क्षेत्र|Previous full address and constituency",
+      "textarea",
+    ),
+    follow(
+      "Correction • Form 8",
+      "सुधार के लिए अधिकतम चार प्रविष्टियाँ और सही विवरण|Up to four entries and corrected values",
+      "textarea",
+    ),
+    follow(
+      "Replacement • Form 8",
+      "बदलने का कारण • खोया, नष्ट या क्षतिग्रस्त|Reason for replacement • lost, destroyed or damaged",
     ),
     email,
   ],
@@ -245,6 +361,24 @@ const fields: Record<string, Field[]> = {
       "18 वर्ष या अधिक|18 or above",
     ),
     location,
+    select(
+      "प्रमाण का आधार|Proof route",
+      "अपने दस्तावेज़|Own documents",
+      "परिवार का मुखिया|Head of family",
+      "सलाह चाहिए|Need guidance",
+    ),
+    follow(
+      "Head of family",
+      "परिवार के मुखिया से संबंध|Relationship to head of family",
+    ),
+    follow(
+      "Under 5",
+      "माता-पिता या अभिभावक में से कौन साथ जाएगा?|Which parent or guardian will attend?",
+    ),
+    follow(
+      "Name or birth date",
+      "किस विवरण में सुधार चाहिए? संख्या न लिखें|Which detail needs updating? No ID numbers",
+    ),
     select(
       "पंजीकृत मोबाइल उपलब्ध है?|Registered phone available?",
       "हाँ|Yes",
@@ -275,8 +409,26 @@ const fields: Record<string, Field[]> = {
     permanent,
     field("वैवाहिक स्थिति|Marital status"),
     optional("नज़दीकी पासपोर्ट सेवा केंद्र|Preferred Passport Seva location"),
+    follow(
+      "Reissue",
+      "दोबारा जारी करने का कारण व बदलाव|Reason for reissue and changes",
+    ),
+    field(
+      "वर्तमान पते पर कब से हैं? पिछले वर्ष के अन्य पते|Resident since and other addresses in the past year",
+      "textarea",
+    ),
+    field("भारतीय नागरिकता का आधार|Basis of Indian citizenship"),
+    field(
+      "शैक्षिक योग्यता और नॉन-ईसीआर पात्रता या ‘पता नहीं’|Education and non-ECR eligibility or ‘unsure’",
+    ),
+    optional("जीवनसाथी का नाम, जहाँ लागू हो|Spouse’s name if applicable"),
+    optional("पूर्व नाम या उपनाम|Previous names or aliases"),
     optional(
-      "पिछला पता / दोबारा जारी करने का कारण|Previous address or reason for reissue",
+      "पुस्तिका की पसंद • 36 या 60 पृष्ठ, जहाँ उपलब्ध हो|Booklet preference • 36 or 60 pages if offered",
+    ),
+    optional("आपात संपर्क का नाम और संबंध|Emergency contact name and relationship"),
+    optional(
+      "पहचान का दिखाई देने वाला निशान, यदि हो|Visible distinguishing mark if any",
     ),
     email,
   ],
@@ -296,7 +448,23 @@ const fields: Record<string, Field[]> = {
     parent,
     gender,
     permanent,
-    optional("शैक्षिक योग्यता|Educational qualification"),
+    field("शैक्षिक योग्यता|Educational qualification"),
+    field("जन्म स्थान और नागरिकता|Birthplace and nationality"),
+    field("वर्तमान पते पर कब से|Resident at current address since"),
+    select(
+      "वाहन उपयोग|Vehicle use",
+      "निजी|Private",
+      "परिवहन|Transport",
+      "दोनों|Both",
+    ),
+    follow(
+      "Correction",
+      "बदलाव का विवरण, लाइसेंस संख्या न लिखें|Changes needed, no licence number",
+    ),
+    optional(
+      "प्रशिक्षण संस्थान और कोर्स की तारीखें|Driving school and training dates",
+    ),
+    email,
     select(
       "मौजूदा लाइसेंस|Current licence",
       "नहीं है|None",
@@ -312,6 +480,9 @@ const fields: Record<string, Field[]> = {
       "ई-सत्यापन|e-Verification",
       status,
     ),
+    optional("निवास स्थिति और करदाता का प्रकार|Residency and taxpayer type"),
+    follow("Revised return", "मूल रिटर्न की तारीख|Original filing date", "past"),
+    optional("कर व्यवस्था और कटौती के प्रकार|Tax regime and deduction categories"),
     field("आय का वित्तीय वर्ष|Financial year of income"),
     field(
       "आय के प्रकार • वेतन, व्यापार, ब्याज आदि|Income types • salary, business, interest etc.",
@@ -326,6 +497,18 @@ const fields: Record<string, Field[]> = {
   ],
   kisan: [
     task(newHelp, kyc, "किस्त की स्थिति|Payment status", update),
+    region,
+    gender,
+    dob,
+    parent,
+    address,
+    pin,
+    availability(
+      "फार्मर आईडी बनी है? संख्या न लिखें|Farmer ID issued? Do not enter it",
+    ),
+    availability("ई-केवाईसी पूरी है?|e-KYC completed?"),
+    optional("भूमि मिलने की तारीख और तरीका|Date and mode of land acquisition"),
+    optional("किसान श्रेणी और भूमि धारिता वर्ग|Farmer category and holding class"),
     location,
     field("भूमि का गाँव और तहसील|Village and tehsil of land"),
     optional("भूमि का क्षेत्रफल और इकाई|Land area and unit"),
@@ -351,6 +534,19 @@ const fields: Record<string, Field[]> = {
       "दिव्यांगजन|Disability",
     ),
     task(newHelp, status, update, kyc),
+    ...localArea,
+    optional("तहसील और विकास खंड|Tehsil and block"),
+    availability("अन्य पेंशन मिल रही है?|Receiving another pension?"),
+    follow("Destitute women", "पति का पूरा नाम|Husband’s full name"),
+    follow(
+      "Destitute women",
+      "पति की मृत्यु तिथि|Husband’s date of death",
+      "past",
+    ),
+    follow(
+      "Disability",
+      "दिव्यांगता प्रमाण पत्र उपलब्ध है? संख्या न लिखें|Disability certificate available? No number",
+    ),
     dob,
     gender,
     parent,
@@ -362,6 +558,15 @@ const fields: Record<string, Field[]> = {
     ),
   ],
   transfer: [
+    field("राशि (₹) या ‘पता नहीं’|Amount in ₹ or ‘unsure’"),
+    field(
+      "लेनदेन की तारीख, यदि हो|Transaction date if applicable",
+      "past",
+      false,
+    ),
+    optional(
+      "भुगतान स्थिति • कोई खाता या संदर्भ संख्या न लिखें|Payment status only, no account or reference numbers",
+    ),
     task(
       "धन भेजने की प्रक्रिया|Transfer guidance",
       "लंबित भुगतान|Pending transfer",
@@ -386,11 +591,20 @@ const fields: Record<string, Field[]> = {
     ),
     location,
     task(newHelp, kyc, status),
+    optional("पसंदीदा शाखा|Preferred branch"),
+    follow("Minor", "अभिभावक का नाम व संबंध|Guardian’s name and relationship"),
+    follow("Current", "व्यवसाय और संस्था का प्रकार|Business and entity type"),
+    optional("एकल या संयुक्त खाता|Sole or joint account"),
   ],
   insurance: [
     field("बीमा का प्रकार|Type of cover"),
     optional("बीमा कंपनी|Insurer"),
     task("नया बीमा|New policy", renew, "दावा|Claim", status),
+    follow(
+      "Claim",
+      "दावे का प्रकार और दावेदार का संबंध, चिकित्सा विवरण न दें|Claim type and claimant relationship, no medical details",
+    ),
+    optional("बीमा राशि या योजना की पसंद|Cover amount or plan preference"),
     field("नवीनीकरण / घटना की तारीख|Renewal or incident date", "date", false),
   ],
   deposit: [
@@ -401,6 +615,10 @@ const fields: Record<string, Field[]> = {
       "परिपक्वता|Maturity",
       "समय पूर्व निकासी|Early withdrawal",
     ),
+    optional(
+      "जमा प्रकार और ब्याज भुगतान की पसंद|Deposit type and interest payout preference",
+    ),
+    optional("परिपक्वता पर भुगतान या नवीनीकरण|Payout or renewal at maturity"),
     field("जमा अवधि|Deposit term"),
     optional("अनुमानित राशि (₹)|Approximate amount (₹)"),
   ],
@@ -408,11 +626,16 @@ const fields: Record<string, Field[]> = {
     field("ऋण का उद्देश्य|Loan purpose"),
     field("ज़रूरी राशि (₹)|Requested amount (₹)", "number"),
     work,
+    optional("ऋण अवधि और रोज़गार का प्रकार|Loan term and employment type"),
+    optional("आय का उपलब्ध प्रमाण|Available income proof"),
     optional("पसंदीदा बैंक|Preferred lender"),
     task(newHelp, status, "दस्तावेज़ जाँच|Document checklist"),
   ],
   banking: [
     bank,
+    optional(
+      "समस्या और तारीख, कोई गोपनीय विवरण न दें|Issue and date, no private details",
+    ),
     task(
       "मोबाइल बैंकिंग|Mobile banking",
       "इंटरनेट बैंकिंग|Internet banking",
@@ -425,11 +648,21 @@ const fields: Record<string, Field[]> = {
       "नहीं|No",
     ),
   ],
-  electricity: [provider, serviceArea, bill, period, due],
+  electricity: [
+    field("बिल पर लिखी वितरण कंपनी|DISCOM printed on bill"),
+    field("कनेक्शन का ज़िला|Connection district"),
+    serviceArea,
+    bill,
+    period,
+    due,
+    registered,
+  ],
   water: [
     field("जल विभाग / नगर निकाय|Water authority or local body"),
     serviceArea,
     field("वार्ड / मोहल्ला|Ward or neighbourhood"),
+    optional("ज़ोन और भवन का पता|Zone and property address"),
+    optional("कर या बिल का प्रकार|Tax or bill type"),
     bill,
     period,
     due,
@@ -437,30 +670,59 @@ const fields: Record<string, Field[]> = {
   gas: [
     provider,
     field("वितरक / शहर|Distributor or city"),
+    registered,
+
     task(
       "सिलेंडर बुकिंग|Cylinder booking",
       "पाइप गैस बिल|Piped gas bill",
       "डिलीवरी स्थिति|Delivery status",
       "शिकायत|Complaint",
     ),
+    follow("Piped gas bill", "बिल की अवधि|Bill period"),
+    optional(
+      "पिछली बुकिंग की तारीख या सिलेंडर का प्रकार|Last booking date or cylinder type",
+    ),
   ],
   mobile: [
     provider,
     recharge,
+    optional("टेलीकॉम सर्किल|Telecom circle"),
     select("कनेक्शन|Connection", "प्रीपेड|Prepaid", "पोस्टपेड|Postpaid"),
     field("रिचार्ज वाला मोबाइल नंबर|Mobile number to recharge", "phone"),
     plan,
   ],
-  dth: [provider, recharge, plan, optional("चैनल / भाषा|Channels or language")],
-  broadband: [provider, serviceArea, bill, period, due],
+  dth: [
+    provider,
+    recharge,
+    plan,
+    registered,
+    optional("एक से अधिक कनेक्शन हैं तो कौन सा?|Which connection if multiple?"),
+    optional("चैनल / भाषा|Channels or language"),
+  ],
+  broadband: [
+    provider,
+    serviceArea,
+    bill,
+    period,
+    due,
+    registered,
+    optional("कनेक्शन या प्लान का प्रकार|Connection or plan type"),
+  ],
   train: [
     ...travel,
+    field("हर यात्री की नागरिकता|Nationality of each traveller"),
+    optional(
+      "बच्चों के लिए अलग सीट या बर्थ की ज़रूरत|Separate seat or berth for children",
+    ),
+    email,
     field("चढ़ने का स्टेशन|Boarding station"),
     field("यात्रा श्रेणी और कोटा|Class and quota"),
     optional("ट्रेन और बर्थ की पसंद|Train and berth preference"),
   ],
   bus: [
     ...travel,
+    email,
+    optional("बस सेवा का प्रकार और रियायत श्रेणी|Service and concession category"),
     field("बस अड्डा / पिकअप स्थान|Boarding stop"),
     field("उतरने का स्थान|Drop-off stop"),
     optional("बस और सीट की पसंद|Bus and seat preference"),
@@ -468,7 +730,15 @@ const fields: Record<string, Field[]> = {
   flight: [
     ...travel,
     select("यात्रा प्रकार|Trip type", "एक तरफ़ा|One way", "आना-जाना|Return"),
-    field("वापसी की तारीख|Return date", "date", false),
+    follow("Return", "वापसी की तारीख|Return date", "date"),
+    select("मार्ग|Route", "घरेलू|Domestic", "अंतरराष्ट्रीय|International"),
+    follow(
+      "International",
+      "यात्रियों की नागरिकता और ट्रांज़िट देश|Passenger nationalities and transit countries",
+    ),
+    optional(
+      "बच्चों और शिशुओं की उम्र तथा सामान की ज़रूरत|Child and infant ages and baggage needs",
+    ),
     field("केबिन श्रेणी|Cabin class"),
     email,
   ],

@@ -1,6 +1,8 @@
+import { applies } from "../src/site.ts";
 import { intake } from "../src/intake.ts";
 export function sampleAnswers(id: string, variant = "") {
-  return intake(id, variant)!.fields.map((f) => {
+  const fields = intake(id, variant)!.fields;
+  const values = fields.map((f) => {
     if (!f.required) return "";
     return {
       phone: "9876543210",
@@ -15,4 +17,5 @@ export function sampleAnswers(id: string, variant = "") {
       checkbox: "yes",
     }[f.type];
   });
+  return values.map((v, i) => (applies(fields, values, i) ? v : ""));
 }

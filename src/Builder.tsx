@@ -66,7 +66,20 @@ export default function Builder({
   t: Translate;
 }) {
   const v = value ?? initial();
-  const patch = (changes: Partial<ServiceForm>) => set({ ...v, ...changes });
+  const patch = (changes: Partial<ServiceForm>) => {
+    const next = { ...v, ...changes };
+    set({
+      ...next,
+      fields: next.fields.map((f, i) =>
+        f.requiredFor &&
+        !next.fields
+          .slice(0, i)
+          .some((q) => q.options.some((o) => o[1] === f.requiredFor))
+          ? { ...f, requiredFor: undefined, required: false }
+          : f,
+      ),
+    });
+  };
   const field = (i: number, changes: Partial<Field>) =>
     patch({
       fields: v.fields.map((f, j) => (i === j ? { ...f, ...changes } : f)),
@@ -165,6 +178,8 @@ export default function Builder({
                       const type = e.target.value as Field["type"];
                       field(i, {
                         type,
+                        requiredFor:
+                          type === "select" ? undefined : f.requiredFor,
                         options:
                           type === "select"
                             ? [
@@ -185,12 +200,46 @@ export default function Builder({
                 <label className="desk-check">
                   <input
                     type="checkbox"
+                    disabled={!!f.requiredFor}
                     checked={f.required}
                     onChange={(e) => field(i, { required: e.target.checked })}
                   />
                   {t("अनिवार्य", "Required")}
                 </label>
               </div>
+              {(f.requiredFor ||
+                (f.type !== "select" &&
+                  v.fields.slice(0, i).some((q) => q.options.length))) && (
+                <label>
+                  {t(
+                    "सिर्फ़ इस विकल्प पर दिखाएँ और अनिवार्य करें",
+                    "Show and require only for this choice",
+                  )}
+                  <select
+                    value={f.requiredFor ?? ""}
+                    onChange={(e) =>
+                      field(i, {
+                        requiredFor: e.target.value || undefined,
+                        required: !!e.target.value,
+                      })
+                    }
+                  >
+                    <option value="">{t("हमेशा दिखाएँ", "Always show")}</option>
+                    {v.fields
+                      .slice(0, i)
+                      .flatMap((q) => q.options)
+                      .filter(
+                        (o, j, a) =>
+                          o[1] && a.filter((v) => v[1] === o[1]).length === 1,
+                      )
+                      .map((o) => (
+                        <option key={o[1]} value={o[1]}>
+                          {t(...o)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               {f.options.map((o, j) => (
                 <div key={j}>
                   {names(
@@ -223,7 +272,7 @@ export default function Builder({
               )}
             </div>
           ))}
-          {v.fields.length < 16 && (
+          {v.fields.length < 24 && (
             <button
               type="button"
               onClick={() => patch({ fields: [...v.fields, empty()] })}

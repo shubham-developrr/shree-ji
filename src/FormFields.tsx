@@ -1,3 +1,4 @@
+import { applies } from "./site";
 import type { Field, Pair, ServiceForm } from "./site";
 export type Translate = (hi: string, en: string) => string;
 export const kinds: Record<Field["type"], Pair> = {
@@ -33,6 +34,7 @@ export function FormFields({
   return (
     <div className="customFields">
       {form.fields.map((f, i) => {
+        if (!applies(form.fields, answers, i)) return null;
         const label = t(...f.label) || t(...kinds[f.type]);
         const common = {
           required: f.required,

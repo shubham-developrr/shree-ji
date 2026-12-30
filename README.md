@@ -58,7 +58,7 @@ Banners are public. Never put personal documents in the banner editor. Merchant 
 ## Custom applications
 
 1. As owner, open सेटिंग्स → सेवाएँ and add a service or select a guidance listing. Enable online and counter applications. The four built-in flows retain their filing rules.
-2. Write Hindi and English labels for 1–16 fields. Choose short text, long text, number, mobile, postal PIN, email, date, past or current date, checkbox or a list of 2–10 options. Mark required fields and arrange their order. Enable visit booking if needed.
+2. Write Hindi and English labels for 1–24 fields. Choose short text, long text, number, mobile, postal PIN, email, date, past or current date, checkbox or a list of 2–10 options. Mark required fields and arrange their order. A follow-up can be shown and required only for one earlier dropdown choice. Keep that English option unique and review dependencies after renaming or moving a choice. Enable visit booking if needed.
 3. Add 1–10 ordered stages between receipt and completion. Use a public label suitable for tracking. Restrict entry to an owner or require payment where needed. Configure the service amount and validity separately in शुल्क. Outstanding fees block completion.
 4. Review both languages and publish. Each application retains the form and workflow in effect at submission. Disabling intake stops new requests. Changes require no deployment.
 

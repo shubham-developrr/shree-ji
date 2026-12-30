@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { handle } from "../backend/core.ts";
-import { catalog } from "../src/site.ts";
-import { visitAdvice } from "../src/intake.ts";
+import { applies, catalog } from "../src/site.ts";
+import { intake, visitAdvice } from "../src/intake.ts";
 import { sampleAnswers } from "./intake.ts";
 
 test("All catalogue forms, protected answers and Varanasi centre appointment capacity", async () => {
@@ -48,6 +48,7 @@ test("All catalogue forms, protected answers and Varanasi centre appointment cap
     const day = new Date(Date.now() + 19800000 + 86400000);
     if (!day.getUTCDay()) day.setUTCDate(day.getUTCDate() + 1);
     const slot = day.toISOString().slice(0, 10) + "/10";
+    let branches = 0;
     for (const item of listings) {
       const id = item.id;
       assert.ok(visitAdvice(id), id);
@@ -57,6 +58,44 @@ test("All catalogue forms, protected answers and Varanasi centre appointment cap
         "invalid",
         id,
       );
+      const fields = intake(id, input.variant)!.fields;
+      for (const [i, f] of fields.entries()) {
+        if (!f.requiredFor) continue;
+        branches++;
+        const source = fields
+          .slice(0, i)
+          .findIndex((q) => q.options.some((o) => o[1] === f.requiredFor));
+        assert.ok(source >= 0, id + " missing trigger " + f.requiredFor);
+        const option = fields[source].options.findIndex(
+          (o) => o[1] === f.requiredFor,
+        );
+        const answers = [...input.answers];
+        answers[source] = String(option);
+        for (const [j, q] of fields.entries()) {
+          if (!applies(fields, answers, j)) answers[j] = "";
+          if (q.requiredFor === f.requiredFor)
+            answers[j] = ["date", "past"].includes(q.type)
+              ? "2020-01-01"
+              : "Test value";
+        }
+        const send = () =>
+          api("create", { ...input, key: crypto.randomUUID(), answers }, null);
+        assert.ok((await send()).ref, id + " " + f.requiredFor);
+        const valid = answers[i];
+        answers[i] = "";
+        assert.equal(
+          (await send()).error,
+          "invalid",
+          id + " missing " + f.label[1],
+        );
+        answers[i] = valid;
+        answers[source] = String(option === 0 ? 1 : 0);
+        assert.equal(
+          (await send()).error,
+          "invalid",
+          id + " hidden " + f.label[1],
+        );
+      }
       const result = await api("create", input, null);
       assert.ok(result.ref, id + " " + JSON.stringify(result));
       assert.deepEqual(
@@ -85,6 +124,7 @@ test("All catalogue forms, protected answers and Varanasi centre appointment cap
       assert.equal((await api("create", updated, null)).error, "slot", id);
       assert.ok((await api("create", { ...updated, walkin: true })).ref, id);
     }
+    assert.ok(branches >= 20);
     const desk = await api("desk");
     assert.ok(!JSON.stringify(desk.cases).includes("9876543210"));
     const refs = [];

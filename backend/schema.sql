@@ -36,6 +36,7 @@ end $$;
 create or replace function public.centre_action(a text,p jsonb,actor_id text,client_id text)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,centre as $$
 declare
+ selected_options text[]:='{}';
  requirements jsonb; scans jsonb:='[]'; attachments jsonb; scan_status text; image_data text;
  custom boolean; listing jsonb; form jsonb; field jsonb; answers jsonb; idx int; answer text; pos int; target int; step jsonb; label jsonb;
  site jsonb; setting text:=p->>'key'; rev integer;
@@ -121,12 +122,15 @@ begin
        field:=form->'fields'->idx;
        if jsonb_typeof(answers->idx)<>'string' then return '{"error":"invalid"}';end if;
        answer:=btrim(answers->>idx);
-       if answer ~ '^[[:space:]]*$' then
+       if field ? 'requiredFor' and not ((field->>'requiredFor')=any(selected_options)) then
+         if answer<>'' then return '{"error":"invalid"}';end if;
+       elsif answer ~ '^[[:space:]]*$' then
          if field->>'required'='true' then return '{"error":"invalid"}';end if;
          answer:='';
        elsif field->>'type'='select' then
          if answer !~ '^[0-9]$' then return '{"error":"invalid"}';end if;
          if field->'options'->(answer::int) is null then return '{"error":"invalid"}';end if;
+         selected_options:=array_append(selected_options,field->'options'->(answer::int)->>1);
        elsif field->>'type'='checkbox' and answer<>'yes' then return '{"error":"invalid"}';
        elsif field->>'type'='number' and answer !~ '^[0-9]{1,9}$' then return '{"error":"invalid"}';
        elsif field->>'type'='phone' then

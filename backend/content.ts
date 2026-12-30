@@ -60,6 +60,7 @@ const form = z
               "select",
               "checkbox",
             ]),
+            requiredFor: text(64).min(1).optional(),
             label: pair(80),
             required: z.boolean(),
             options: z.array(pair(64)).max(10),
@@ -72,7 +73,19 @@ const form = z
           ),
       )
       .min(1)
-      .max(16)
+      .max(24)
+      .refine((fs) =>
+        fs.every(
+          (f, i) =>
+            !f.requiredFor ||
+            (f.required &&
+              f.type !== "select" &&
+              fs
+                .slice(0, i)
+                .flatMap((q) => q.options)
+                .filter((o) => o[1] === f.requiredFor).length === 1),
+        ),
+      )
       .refine((fs) => distinct(fs.map((f) => f.label))),
     steps: z
       .array(

@@ -1,4 +1,5 @@
 import { hours, visitDays, dateText, timeText } from "./appointments";
+import { applies } from "./site";
 import { intake, visitAdvice } from "./intake";
 import { Uploads, attachments, type Files } from "./Documents";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -110,7 +111,10 @@ function ServiceRequest({
   const [entry, fill] = useState<{ version?: number; values: string[] }>({
     values: [],
   });
-  const answers = form?.fields.map((_, i) => entry.values[i] ?? "") ?? [];
+  const answers =
+    form?.fields.map((_, i) =>
+      applies(form.fields, entry.values, i) ? (entry.values[i] ?? "") : "",
+    ) ?? [];
   const requirements = service.uploads ?? [];
   const [bundle, updateBundle] = useState<{ version?: number; files: Files }>();
   const files = bundle?.files ?? requirements.map(() => null);
@@ -181,7 +185,13 @@ function ServiceRequest({
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (converting || (standard && !selected) || !form) return;
-    if (form && form.fields.some((f, i) => f.required && !answers[i].trim())) {
+    if (
+      form &&
+      form.fields.some(
+        (f, i) =>
+          applies(form.fields, answers, i) && f.required && !answers[i].trim(),
+      )
+    ) {
       setError(
         t("सभी अनिवार्य प्रश्नों के उत्तर दें।", "Complete all required fields."),
       );
@@ -335,12 +345,15 @@ function ServiceRequest({
       </div>
       {form &&
         !slip &&
-        form.fields.map((field, i) => (
-          <div key={i}>
-            <dt>{t(...field.label)}</dt>
-            <dd>{answerText(field, answers[i], t)}</dd>
-          </div>
-        ))}
+        form.fields.map(
+          (field, i) =>
+            applies(form.fields, answers, i) && (
+              <div key={i}>
+                <dt>{t(...field.label)}</dt>
+                <dd>{answerText(field, answers[i], t)}</dd>
+              </div>
+            ),
+        )}
       {standard && (
         <div>
           <dt>{pan ? t("अनुरोध", "Request") : t("तहसील", "Tehsil")}</dt>
@@ -567,6 +580,12 @@ function ServiceRequest({
                 <ClipboardList />
                 {t("क्या तैयार रखें", "What to have ready")}
               </h2>
+              <p>
+                {t(
+                  "अपने काम से जुड़े कागज़ ही तैयार रखें। अंतिम सूची विभाग या सेवा प्रदाता से जाँचें।",
+                  "Prepare only the items for your request. Confirm the final list with the issuing office or provider.",
+                )}
+              </p>
               <ul>
                 {service.docs.map(([hi, en], i) => (
                   <li key={i}>
@@ -757,7 +776,12 @@ function ServiceRequest({
                       change={(i, value) => {
                         const values = [...answers];
                         values[i] = value;
-                        fill({ values, version });
+                        fill({
+                          values: values.map((v, j) =>
+                            applies(form.fields, values, j) ? v : "",
+                          ),
+                          version,
+                        });
                       }}
                     />
                   </>

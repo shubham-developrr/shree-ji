@@ -35,7 +35,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { catalog, type Site, defaultName } from "./site";
+import { applies, catalog, type Site, defaultName } from "./site";
 import { ProfileEditor, Listings, Banners, Shortcuts } from "./Website";
 import "./staff.css";
 
@@ -1175,12 +1175,15 @@ function Responses({
             {t("90 सेकंड बाद छिप जाएँगे।", "Hidden after 90 seconds.")}
           </small>
           <dl className="desk-facts">
-            {result.fields.map((f, i) => (
-              <div key={i}>
-                <dt>{t(...f.label)}</dt>
-                <dd>{answerText(f, result.answers[i], t)}</dd>
-              </div>
-            ))}
+            {result.fields.map(
+              (f, i) =>
+                applies(result.fields, result.answers, i) && (
+                  <div key={i}>
+                    <dt>{t(...f.label)}</dt>
+                    <dd>{answerText(f, result.answers[i], t)}</dd>
+                  </div>
+                ),
+            )}
           </dl>
         </>
       )}
