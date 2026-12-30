@@ -275,7 +275,7 @@ export default function App({ english = false }: { english?: boolean }) {
   );
   return (
     <>
-      <header>
+      <header className={signed && page === "staff" ? "workHeader" : ""}>
         <div className="utility">
           <div className="wrap bar">
             <span className="district">
@@ -369,10 +369,17 @@ export default function App({ english = false }: { english?: boolean }) {
               </span>
             </div>
           </a>
-          <a href="#track" className="trackLink">
-            <ClipboardList />
-            {t("आवेदन की स्थिति", "Track request")}
-          </a>
+          {signed && page === "staff" ? (
+            <a className="citizenLink" href="#home">
+              <House size={18} />
+              {t("नागरिक पोर्टल", "Citizen portal")}
+            </a>
+          ) : (
+            <a href="#track" className="trackLink">
+              <ClipboardList />
+              {t("आवेदन की स्थिति", "Track request")}
+            </a>
+          )}
         </div>
         <nav>
           <div className="wrap">
@@ -406,7 +413,11 @@ export default function App({ english = false }: { english?: boolean }) {
           </div>
         </nav>
       </header>
-      <main id="main" tabIndex={-1}>
+      <main
+        className={signed && page === "staff" ? "workMain" : ""}
+        id="main"
+        tabIndex={-1}
+      >
         {(service || page === "track") && local() && (
           <div className="wrap">
             <p className="warning">
@@ -544,11 +555,13 @@ export default function App({ english = false }: { english?: boolean }) {
               </>
             ) : page === "staff" ? (
               <>
-                {reminder}
                 {signed ? (
-                  <Staff {...{ api, t, logout }} walkin={() => go("walkin")} />
+                  <Staff
+                    {...{ api, t, logout, reminder }}
+                    walkin={() => go("walkin")}
+                  />
                 ) : (
-                  <section className="sheet">
+                  <section className="sheet staffAccess">
                     <h1>
                       <LockKeyhole /> {t("कर्मचारी प्रवेश", "Staff sign in")}
                     </h1>

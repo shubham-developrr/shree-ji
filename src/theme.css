@@ -942,3 +942,20 @@ footer {
     max-width: 48%;
   }
 }
+
+@media screen {
+  .staffAccess {
+    border-top: 4px solid #ed8b25;
+    max-width: 480px;
+  }
+  .staffAccess .primary {
+    width: 100%;
+  }
+  .staffAccess h1 {
+    font-size: 1.55rem;
+  }
+  .staffAccess h1 svg {
+    vertical-align: middle;
+    margin-right: 0.3rem;
+  }
+}

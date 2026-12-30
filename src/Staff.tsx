@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Settings,
   BookOpen,
   ArrowLeft,
   CalendarDays,
@@ -113,9 +114,11 @@ type Workspace = {
   open: (ref: string) => void;
   today: string;
 };
-type Section = "guides" | "queue" | "tickets" | "reports" | "members" | "rates";
+type Section =
+  "payments" | "guides" | "queue" | "tickets" | "reports" | "members" | "rates";
 type Filter =
   | "all"
+  | "outstanding"
   | "active"
   | "visits"
   | "mine"
@@ -288,7 +291,9 @@ export default function Staff({
   t,
   logout,
   walkin,
+  reminder,
 }: {
+  reminder: ReactNode;
   api: (action: string, payload?: any) => Promise<any>;
   t: Translate;
   logout: () => void;
@@ -399,10 +404,16 @@ export default function Staff({
     };
     const owner = d.role === "owner";
     const handlesCases = d.role !== "cashier";
+    const settings = ["members", "guides", "rates"].includes(page.section);
+    const outstanding = d.cases.filter(
+      (c) =>
+        c.stage !== "cancelled" &&
+        (c.payment === "due" || c.payment === "pending"),
+    );
     const unresolved = d.tickets.filter((ticket) => !ticket.resolved).length;
     const summary = [
       {
-        label: t("खुले अनुरोध", "Open requests"),
+        label: t("लंबित आवेदन", "Open applications"),
         count: d.cases.filter(active).length,
         icon: ClipboardList,
         action: () => go("queue", "active"),
@@ -414,10 +425,10 @@ export default function Staff({
         action: () => go("queue", "visits"),
       },
       {
-        label: t("भुगतान की जाँच", "Payments to verify"),
-        count: d.cases.filter((c) => c.payment === "pending").length,
+        label: t("भुगतान बाकी", "Outstanding payments"),
+        count: outstanding.length,
         icon: HandCoins,
-        action: () => go("queue", "pending"),
+        action: () => go("payments", "outstanding"),
       },
       handlesCases
         ? {
@@ -449,16 +460,16 @@ export default function Staff({
       <>
         <div className="desk-heading">
           <div>
-            <h1>{t("केंद्र का कार्यपटल", "Centre desk")}</h1>
+            <h1>{t("कर्मचारी कार्यपटल", "Staff dashboard")}</h1>
             <p>
               <strong>{t(...roles[d.role])}</strong> · {d.email}
             </p>
           </div>
           <div className="desk-actions">
             {handlesCases && (
-              <button className="desk-primary" onClick={walkin}>
+              <button className="desk-positive" onClick={walkin}>
                 <Plus />
-                {t("केंद्र पर नया अनुरोध", "New walk-in")}
+                {t("नया आवेदन", "New walk-in")}
               </button>
             )}
             <button onClick={() => void run()}>
@@ -488,22 +499,66 @@ export default function Staff({
             role="navigation"
             aria-label={t("केंद्र के अनुभाग", "Staff sections")}
           >
-            {nav("queue", <ClipboardList />, t("अनुरोध", "Requests"))}
+            {nav("queue", <ClipboardList />, t("आवेदन", "Applications"))}
+            {nav("payments", <HandCoins />, t("भुगतान", "Payments"))}
             {handlesCases &&
               nav("tickets", <MessageSquareText />, t("शिकायतें", "Complaints"))}
             {nav("reports", <FileChartColumn />, t("रिपोर्ट", "Reports"))}
-            {owner && nav("rates", <Tags />, t("शुल्क", "Fees"))}
-            {owner &&
-              nav("guides", <BookOpen />, t("सेवा सूचना", "Service notices"))}
-            {owner && nav("members", <UsersRound />, t("टीम", "Team"))}
+            {owner && (
+              <button
+                type="button"
+                aria-current={settings ? "page" : undefined}
+                onClick={() => go("rates")}
+              >
+                <Settings />
+                {t("सेटिंग्स", "Settings")}
+                {reminder && (
+                  <span
+                    className="setupDot"
+                    title={t(
+                      "केंद्र की जानकारी अधूरी है",
+                      "Centre details incomplete",
+                    )}
+                  />
+                )}
+              </button>
+            )}
             <small>
               {t("अपडेट", "Updated")} {when(updated, t)} IST
             </small>
           </div>
-          {page.section === "queue" && (
+          {settings && owner && (
+            <>
+              <div className="desk-actions desk-settings">
+                {nav("rates", <Tags />, t("शुल्क", "Fees"))}
+                {nav("guides", <BookOpen />, t("सेवा सूचना", "Service notices"))}
+                {nav("members", <UsersRound />, t("टीम", "Team"))}
+              </div>
+              {reminder}
+            </>
+          )}
+          {page.section === "payments" && d.role !== "operator" && (
+            <div className="desk-cashbar">
+              <span>
+                {t("आज नकद", "Cash today")} <b>{money(d.today.cash)}</b>
+              </span>
+              <span>
+                {t("आज यूपीआई", "UPI today")} <b>{money(d.today.upi)}</b>
+              </span>
+              <span>
+                {t("कुल प्राप्ति", "Net today")}{" "}
+                <b>{money(d.today.cash + d.today.upi)}</b>
+              </span>
+              <button className="desk-link" onClick={() => go("reports")}>
+                {t("दिन का हिसाब", "Daily reconciliation")} <ChevronRight />
+              </button>
+            </div>
+          )}
+          {(page.section === "queue" || page.section === "payments") && (
             <Queue
               key={page.visit}
               {...props}
+              billing={page.section === "payments"}
               initial={page.filter}
               target={page.ref}
             />
@@ -605,8 +660,10 @@ export default function Staff({
   );
 }
 
-function Queue(props: Workspace & { initial: Filter; target: string }) {
-  const { data, t, today, initial, target } = props;
+function Queue(
+  props: Workspace & { initial: Filter; target: string; billing: boolean },
+) {
+  const { data, t, today, initial, target, billing } = props;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(initial);
   const [stage, setStage] = useState<Stage | "">("");
@@ -615,7 +672,10 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
   const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const filters: Record<Filter, string> = {
-    all: t("सभी अनुरोध", "All requests"),
+    all: billing
+      ? t("सभी भुगतान", "All payments")
+      : t("सभी आवेदन", "All applications"),
+    outstanding: t("बाकी और अपुष्ट", "Outstanding"),
     active: t("खुले अनुरोध", "Open requests"),
     visits: t("आज की बुकिंग", "Today’s visits"),
     mine: t("मेरे अनुरोध", "Assigned to me"),
@@ -627,6 +687,11 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
   };
   const search = latinDigits(query.toLowerCase().trim().replace(/^#/, ""));
   const rows = data.cases.filter((c) => {
+    if (
+      billing &&
+      (c.payment === "none" || (c.stage === "cancelled" && c.payment === "due"))
+    )
+      return false;
     if (stage && stage !== c.stage) return false;
     if (search) {
       const s = services.find((service) => service.id === c.service);
@@ -647,6 +712,8 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
     switch (filter) {
       case "all":
         return true;
+      case "outstanding":
+        return c.payment === "due" || c.payment === "pending";
       case "active":
         return active(c);
       case "visits":
@@ -656,11 +723,25 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
       case "unassigned":
         return active(c) && !c.assigned;
       default:
-        return c.payment === filter;
+        return (
+          c.payment === filter && !(filter === "due" && c.stage === "cancelled")
+        );
     }
   });
   if (filter === "visits") rows.sort((a, b) => a.slot!.localeCompare(b.slot!));
-  const current = rows.find((c) => c.ref === selected) || rows[0];
+  if (billing) {
+    const order = { pending: 0, due: 1, paid: 2, refunded: 3, none: 4 };
+    rows.sort((a, b) => order[a.payment] - order[b.payment]);
+  }
+  // Keep the receipt visible if verification moved the selected payment out of the filter.
+  const retained =
+    billing && selected && !rows.some((c) => c.ref === selected)
+      ? data.cases.find((c) => c.ref === selected)
+      : undefined;
+  useEffect(() => {
+    if (retained) setFilter("all");
+  }, [retained]);
+  const current = retained || rows.find((c) => c.ref === selected) || rows[0];
   const showing = selected && current?.ref === selected;
   function resetList() {
     setLimit(35);
@@ -674,7 +755,13 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
     }
   }
   return (
-    <div className={"desk-columns" + (showing ? " desk-selected" : "")}>
+    <div
+      className={
+        "desk-columns" +
+        (showing ? " desk-selected" : "") +
+        (!current ? " noResults" : "")
+      }
+    >
       <div className="desk-list desk-card">
         <div className="desk-search">
           <label>
@@ -682,8 +769,8 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
             <input
               type="search"
               placeholder={t(
-                "क्रमांक, रसीद या सेवा खोजें",
-                "Find a reference, receipt or service",
+                "आवेदन संख्या, रसीद या सेवा",
+                "Reference, receipt or service",
               )}
               aria-label={t("अनुरोध खोजें", "Search requests")}
               value={query}
@@ -693,7 +780,7 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
               }}
             />
           </label>
-          <div className="desk-pair">
+          <div className={billing ? "payFilter" : "desk-pair"}>
             <select
               aria-label={t("अनुरोध का फ़िल्टर", "Filter requests")}
               value={filter}
@@ -703,10 +790,19 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
               }}
             >
               {(Object.keys(filters) as Filter[])
-                .filter(
-                  (key) =>
-                    data.role !== "cashier" ||
-                    !["mine", "unassigned"].includes(key),
+                .filter((key) =>
+                  billing
+                    ? [
+                        "all",
+                        "pending",
+                        "due",
+                        "paid",
+                        "refunded",
+                        "outstanding",
+                      ].includes(key)
+                    : key !== "outstanding" &&
+                      (data.role !== "cashier" ||
+                        !["mine", "unassigned"].includes(key)),
                 )
                 .map((key) => (
                   <option key={key} value={key}>
@@ -714,27 +810,31 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
                   </option>
                 ))}
             </select>
-            <select
-              aria-label={t("स्थिति का फ़िल्टर", "Filter by stage")}
-              value={stage}
-              onChange={(e) => {
-                setStage(e.target.value as Stage | "");
-                resetList();
-              }}
-            >
-              <option value="">{t("सभी स्थितियाँ", "All stages")}</option>
-              {(Object.keys(stages) as Stage[]).map((key) => (
-                <option key={key} value={key}>
-                  {t(...stages[key])}
-                </option>
-              ))}
-            </select>
+            {!billing && (
+              <select
+                aria-label={t("स्थिति का फ़िल्टर", "Filter by stage")}
+                value={stage}
+                onChange={(e) => {
+                  setStage(e.target.value as Stage | "");
+                  resetList();
+                }}
+              >
+                <option value="">{t("सभी स्थितियाँ", "All stages")}</option>
+                {(Object.keys(stages) as Stage[]).map((key) => (
+                  <option key={key} value={key}>
+                    {t(...stages[key])}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
         <div className="desk-count">
           <span aria-live="polite">
             {rows.length}{" "}
-            {t("अनुरोध", rows.length === 1 ? "request" : "requests")}
+            {billing
+              ? t("भुगतान", rows.length === 1 ? "payment" : "payments")
+              : t("आवेदन", rows.length === 1 ? "application" : "applications")}
           </span>
           {(query || stage || filter !== "all") && (
             <button
@@ -760,8 +860,10 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
             >
               <span className="desk-between">
                 <b>#{c.ref}</b>
-                <span className={"desk-pill is-" + c.stage}>
-                  {t(...stages[c.stage])}
+                <span
+                  className={"desk-pill is-" + (billing ? c.payment : c.stage)}
+                >
+                  {billing ? t(...payments[c.payment]) : t(...stages[c.stage])}
                 </span>
               </span>
               <span className="desk-row-title">
@@ -769,10 +871,27 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
                 <ChevronRight />
               </span>
               <span className="desk-row-sub">
-                <Clock3 />
-                {appointment(c, t)}
+                {billing ? (
+                  <>
+                    <ReceiptText />
+                    {money(c.amount)} {c.receipt && " · " + c.receipt}
+                  </>
+                ) : (
+                  <>
+                    <Clock3 />
+                    {appointment(c, t)}
+                  </>
+                )}
               </span>
-              {c.payment === "pending" && (
+              {!billing &&
+                data.tickets.some(
+                  (ticket) => !ticket.resolved && ticket.ref === c.ref,
+                ) && (
+                  <span className="desk-warn">
+                    <MessageSquareText /> {t("खुली शिकायत", "Open complaint")}
+                  </span>
+                )}
+              {!billing && c.payment === "pending" && (
                 <span className="desk-warn">
                   UPI · {t(...payments.pending)}
                 </span>
@@ -788,18 +907,66 @@ function Queue(props: Workspace & { initial: Filter; target: string }) {
             </button>
           )}
           {!rows.length && (
-            <p className="desk-empty">
-              {t("कोई अनुरोध नहीं मिला।", "No matching requests.")}
-            </p>
+            <div className="desk-empty">
+              {billing ? <ReceiptText /> : <FileText />}
+              <strong>
+                {billing
+                  ? t("कोई भुगतान नहीं मिला।", "No matching payments.")
+                  : t("कोई आवेदन नहीं मिला।", "No matching applications.")}
+              </strong>
+              <small>
+                {query || stage || filter !== "all"
+                  ? t(
+                      "दूसरी संख्या खोजें या फ़िल्टर हटाएँ।",
+                      "Try a different reference or clear filters.",
+                    )
+                  : billing
+                    ? t(
+                        "यहाँ केवल शुल्क वाली सेवाओं के आवेदन दिखेंगे।",
+                        "Requests with a fee appear here. See Applications for free services.",
+                      )
+                    : t(
+                        "नए आवेदन यहाँ दिखेंगे।",
+                        "New applications will appear here.",
+                      )}
+              </small>
+            </div>
           )}
         </div>
       </div>
       <div className="desk-detail" ref={panel} tabIndex={-1}>
         <button className="desk-back" onClick={() => select("")}>
           <ArrowLeft />
-          {t("अनुरोध सूची", "Back to requests")}
+          {billing
+            ? t("भुगतान सूची", "Back to payments")
+            : t("आवेदन सूची", "Back to applications")}
         </button>
-        {current ? (
+        {current && billing ? (
+          <>
+            <div className="desk-card desk-between">
+              <div>
+                <p className="desk-ref">#{current.ref}</p>
+                <h2>{caseName(current, t)}</h2>
+              </div>
+              <button
+                className="desk-link"
+                onClick={() => props.open(current.ref)}
+              >
+                {t("आवेदन देखें", "View application")}
+                <ChevronRight />
+              </button>
+            </div>
+            <Collection
+              {...props}
+              key={current.ref + current.payment}
+              item={current}
+              ask={(request) => {
+                setSelected(current.ref);
+                props.ask(request);
+              }}
+            />
+          </>
+        ) : current ? (
           <CaseDetail
             key={current.ref + current.stage}
             {...props}
@@ -1013,6 +1180,9 @@ function CaseDetail(props: Workspace & { item: Case }) {
           </div>
         )}
       </div>
+      {data.tickets.some((x) => x.ref === ref && !x.resolved) && (
+        <Complaints {...props} caseRef={ref} />
+      )}
       <Collection {...props} key={c.payment} />
       <div className="desk-card">
         <div className="desk-between">
@@ -1264,45 +1434,107 @@ function Collection({ data, t, ask, item: c }: Workspace & { item: Case }) {
   );
 }
 
-function Complaints({ data, t, ask, open }: Workspace) {
+function Complaints({
+  data,
+  t,
+  ask,
+  open,
+  caseRef,
+}: Workspace & { caseRef?: string }) {
+  const [query, setQuery] = useState("");
+  const [subject, setSubject] = useState("");
+  const byRef = new Map(data.cases.map((c) => [c.ref, c]));
+  const needle = latinDigits(query.trim().replace(/^#/, "").toLowerCase());
   const [filter, setFilter] = useState("open");
-  const tickets = data.tickets.filter(
-    (item) => filter === "all" || item.resolved === (filter === "resolved"),
-  );
+  const tickets = data.tickets.filter((item) => {
+    if (caseRef) return item.ref === caseRef && !item.resolved;
+    if (subject && item.topic !== subject) return false;
+    const record = byRef.get(item.ref);
+    return (
+      (filter === "all" || item.resolved === (filter === "resolved")) &&
+      [
+        item.ref,
+        record?.service,
+        record && caseName(record, t),
+        ...(topics[item.topic] || []),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle)
+    );
+  });
   return (
     <div className="desk-card">
       <div className="desk-between">
         <h2>
-          {t("शिकायतें", "Complaints")} · {tickets.length}
+          {caseRef
+            ? t("खुली शिकायतें", "Open complaints")
+            : t("शिकायतें", "Complaints")}{" "}
+          · {tickets.length}
         </h2>
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          aria-label={t("शिकायत की स्थिति", "Complaint status")}
-        >
-          <option value="open">{t("खुली", "Open")}</option>
-          <option value="resolved">{t("सुलझी", "Resolved")}</option>
-          <option value="all">{t("सभी", "All")}</option>
-        </select>
       </div>
+      {!caseRef && (
+        <div className="ticketFilters">
+          <input
+            type="search"
+            placeholder={t("आवेदन संख्या या सेवा खोजें", "Find reference or service")}
+            aria-label={t("शिकायत खोजें", "Search complaints")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            aria-label={t("शिकायत का विषय", "Complaint topic")}
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+          >
+            <option value="">{t("सभी विषय", "All topics")}</option>
+            {Object.entries(topics).map(([id, label]) => (
+              <option key={id} value={id}>
+                {t(...label)}
+              </option>
+            ))}
+          </select>
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            aria-label={t("शिकायत की स्थिति", "Complaint status")}
+          >
+            <option value="open">{t("खुली", "Open")}</option>
+            <option value="resolved">{t("सुलझी", "Resolved")}</option>
+            <option value="all">{t("सभी", "All")}</option>
+          </select>
+        </div>
+      )}
       {tickets.map((ticket) => {
         const { ref, topic, resolved } = ticket;
-        const item = data.cases.find((c) => c.ref === ref);
+        const item = byRef.get(ref);
         const label = topics[topic] ? t(...topics[topic]) : topic;
         return (
           <div className="desk-line" key={ref + topic}>
             <div>
-              <strong>{label}</strong> ·{" "}
-              <button className="desk-link" onClick={() => open(ref)}>
-                #{ref}
-                <ChevronRight />
-              </button>
-              {item && <small>{caseName(item, t)}</small>}
+              <strong>{label}</strong>{" "}
+              {!caseRef && (
+                <>
+                  {" "}
+                  ·{" "}
+                  <button className="desk-link" onClick={() => open(ref)}>
+                    #{ref}
+                    <ChevronRight />
+                  </button>
+                  {item && (
+                    <small>
+                      {caseName(item, t)} · {t(...stages[item.stage])} ·{" "}
+                      {t(...payments[item.payment])}
+                    </small>
+                  )}
+                </>
+              )}
             </div>
             {resolved ? (
               <span className="desk-pill is-paid">{t("सुलझी", "Resolved")}</span>
             ) : (
               <button
+                className="desk-positive"
                 onClick={() =>
                   ask({
                     action: "resolve",
