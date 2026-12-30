@@ -1,0 +1,46 @@
+{
+  "name": "shree-ji",
+  "version": "1.0.0",
+  "description": "",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "dev": "tsx server.ts",
+    "build": "astro build",
+    "check": "tsc --noEmit",
+    "preview": "tsx server.ts --preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shaileshchauhan125/shree-ji.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/shaileshchauhan125/shree-ji/issues"
+  },
+  "homepage": "https://github.com/shaileshchauhan125/shree-ji#readme",
+  "dependencies": {
+    "@astrojs/react": "^4.4.2",
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/noto-sans-devanagari": "^6.0.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "astro": "^5.18.2",
+    "lucide-react": "^1.97.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "devDependencies": {
+    "@types/node": "^22.20.8"
+  }
+}

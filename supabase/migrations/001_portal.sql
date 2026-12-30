@@ -1,0 +1,140 @@
+-- Only the trusted Edge Function can invoke this transaction boundary.
+create schema if not exists centre;
+revoke all on schema centre from public;
+create table if not exists centre.members(email text primary key, role text not null check(role in ('owner','operator','cashier','disabled')));
+create table if not exists centre.cases(ref text primary key, request_id uuid unique not null, verifier text not null, item jsonb not null, rotated boolean default false);
+create table if not exists centre.rates(service text primary key, amount integer not null check(amount between 0 and 100000), until date not null);
+create table if not exists centre.tickets(ref text references centre.cases,topic text,resolved boolean default false, primary key(ref,topic));
+create table if not exists centre.audit(id bigint generated always as identity primary key, at timestamptz default now(),actor text,action text,ref text,detail jsonb);
+create table if not exists centre.ledger(id bigint generated always as identity primary key,ref text references centre.cases, day date, method text, amount integer, bank_id text unique, actor text, created timestamptz default now(),unique(ref,amount));
+create table if not exists centre.shifts(day date primary key,cash integer,upi integer,actor text);
+create table if not exists centre.guidance(service text primary key,hi text not null,en text not null,expires date not null,paused boolean not null);
+create table if not exists centre.limits(k text primary key,expires timestamptz, hits int);
+create index if not exists queue_date on centre.cases ((item->>'created'));
+create index if not exists audit_ref on centre.audit(ref);
+create or replace function public.centre_action(a text,p jsonb,actor_id text,client_id text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,centre as $$
+declare
+ who text:=lower(actor_id); rights text; r text:=p->>'ref'; s text:=p->>'service';
+ d date:=(now() at time zone 'Asia/Kolkata')::date;
+ fee int:=0; c jsonb; outbox jsonb; price_list jsonb; v text; n int; slot text:=coalesce(p->>'slot','');
+ dest text:=p->>'stage'; method text:=p->>'method'; bank text; receipt bigint;
+ amt_cash int; amt_upi int; locked boolean; changed boolean; oldprice jsonb;
+begin
+ select role into rights from members where email=who and role <> 'disabled';
+ if a='config' then
+ select coalesce(jsonb_agg(to_jsonb(z)),'[]') into price_list from rates z where until>=d;
+ return jsonb_build_object('rates',price_list,'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g where expires>=d or paused),'[]'));
+ end if;
+ if a in ('create','track','report','ticket') then
+   delete from limits where expires<now();
+   insert into limits values(client_id||a,now()+interval '10 minutes',1)
+    on conflict(k) do update set hits=limits.hits+1 returning hits into n;
+   if n>(case when a='create' then 20 else 60 end) and rights is null then return '{"error":"limit"}';end if;
+ elsif rights is null or (a in ('rate','member','guide','refund','clear') and rights<>'owner') then return '{"error":"forbidden"}';
+ end if;
+ if a in ('create','verify','refund','close','rate','desk') then
+   perform pg_advisory_xact_lock(414560);
+ end if;
+ if a='create' then
+   if s is null or s not in ('income','caste','domicile','pan') or (p->>'consent') is distinct from 'true'
+     or coalesce(p->>'key','')='' or ((p->>'walkin')='true' and coalesce(rights,'') not in ('operator','owner')) then return '{"error":"invalid"}';end if;
+   if (s='pan' and coalesce(p->>'variant','') not in ('new','correction')) or
+     (s<>'pan' and coalesce(p->>'area','') not in ('sadar','pindra','rajatalab')) then return '{"error":"invalid"}';end if;
+   select item,rotated into c,changed from cases where request_id=(p->>'key')::uuid;
+   if found then
+     if changed then return '{"error":"invalid"}';end if;
+     return jsonb_build_object('ref',c->>'ref','amount',c->'amount','slot',c->>'slot');
+   end if;
+   if exists(select from guidance where service=s and paused) then return '{"error":"paused"}';end if;
+   if slot<>'' then
+    if slot !~ '^\d{4}-\d{2}-\d{2}/(10|12|14|16)$' or left(slot,10)::date not between d+1 and d+14 or extract(dow from left(slot,10)::date)=0 then return '{"error":"slot"}';end if;
+    if (select count(*) from cases where item->>'slot'=slot and item->>'stage'<>'cancelled')>=4 then return '{"error":"slot"}';end if;
+   end if;
+   select coalesce((select amount from rates where service=s and until>=d),0) into fee;
+   if (p->>'amount')::int is distinct from fee then return '{"error":"price"}';end if;
+   r:=p->>'newref';
+   c:=jsonb_build_object('ref',r,'service',s,'stage','new','created',now(),'slot',slot,'area',case when s='pan' then '' else p->>'area' end,
+     'variant',case when s='pan' then p->>'variant' else '' end,'walkin',coalesce((p->>'walkin')::boolean,false),'consentVersion',1,
+     'assigned','','amount',fee,'payment',case when fee=0 then 'none' else 'due' end,'receipt','','method','');
+   insert into cases(ref,request_id,verifier,item) values(r,(p->>'key')::uuid,p->>'digest',c);
+   insert into audit(actor,action,ref) values(coalesce(who,'citizen'),'new',r);
+   return jsonb_build_object('ref',r,'amount',fee,'slot',slot);
+ end if;
+ if a in ('track','report','ticket') then
+   select item into c from cases where ref=r and verifier=p->>'digest' for update;
+   if not found then return '{"error":"access"}';end if;
+   if a='ticket' and p->>'topic' in ('delay','documents','payment','other') then
+    insert into tickets values(r,p->>'topic',false) on conflict(ref,topic) do update set resolved=false;
+    insert into audit(actor,action,ref) values('citizen','ticket',r);
+   elsif a='report' and c->>'payment'='due' and c->>'stage'<>'cancelled' then
+    c:=c||'{"payment":"pending"}'::jsonb;
+    update cases set item=c where ref=r;
+    insert into audit(actor,action,ref) values('citizen','pending',r);
+   end if;
+   return jsonb_build_object('ref',r,'stage',c->>'stage','payment',c->>'payment','amount',c->'amount','slot',c->>'slot','receipt',c->>'receipt','method',c->>'method','paidAt',c->>'paidAt',
+     'timeline',(select jsonb_agg(jsonb_build_object('stage',action,'at',at,'suffix',case when action='filed' then detail->>'suffix' end) order by id) from audit where ref=r and action in ('new','review','missing','ready','filed','approved','rejected','delivered','cancelled')),
+     'updated',(select max(at) from audit where ref=r),'tickets',coalesce((select jsonb_agg(jsonb_build_object('topic',topic,'resolved',resolved)) from tickets where ref=r),'[]'));
+ end if;
+ select coalesce(sum(amount) filter(where ledger.method='cash'),0),coalesce(sum(amount) filter(where ledger.method='upi'),0)
+ into amt_cash,amt_upi from ledger where day=d;
+ locked:=exists(select from shifts where day=d);
+ if a='desk' then
+   return jsonb_build_object('email',who,'role',rights,'today',jsonb_build_object('cash',amt_cash,'upi',amt_upi),'closed',locked,
+   'cases',coalesce((select jsonb_agg((case when rights='cashier' then b.item-'area'-'variant' else b.item end)||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('at',at,'action',action,'actor',actor) order by id) from audit where ref=b.ref),'[]')) order by b.item->>'created' desc) from cases b where rights<>'operator' or b.item->>'assigned' in ('',who)),'[]'),
+   'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g),'[]'), 'staff',coalesce((select jsonb_agg(to_jsonb(m)) from members m where rights='owner' or email=who),'[]'),
+   'rates',coalesce((select jsonb_agg(to_jsonb(rt)) from rates rt),'[]'),
+   'tickets',coalesce((select jsonb_agg(to_jsonb(t)) from tickets t join cases b using(ref) where rights='owner' or (rights='operator' and b.item->>'assigned'=who)),'[]'));
+ end if;
+ if a='guide' and rights='owner' then
+  if s !~ '^[a-z]{2,20}$' or char_length(p->>'hi')>400 or char_length(p->>'en')>400 or (p->>'expires')::date<d then return '{"error":"invalid"}'; end if;
+  insert into guidance values(s,p->>'hi',p->>'en',(p->>'expires')::date,(p->>'paused')::boolean) on conflict(service) do update set hi=excluded.hi,en=excluded.en,expires=excluded.expires,paused=excluded.paused;
+ elsif a='member' and rights='owner' then
+   if p->>'role' not in ('operator','cashier','disabled') or p->>'email' !~ '^[^@ ]+@[^@ ]+[.][^@ ]+$' then return '{"error":"invalid"}';end if;
+   insert into members values(lower(p->>'email'),p->>'role') on conflict(email) do update set role=excluded.role where members.role<>'owner';
+   if not found then return '{"error":"forbidden"}';end if;
+ elsif a='rate' and rights='owner' then
+   if s not in ('pan','income','domicile','caste') or (p->>'until')::date<d then return '{"error":"invalid"}';end if;
+   insert into rates values(s,(p->>'amount')::integer,(p->>'until')::date) on conflict(service) do update set amount=excluded.amount,until=excluded.until;
+ elsif a='close' and rights in ('owner','cashier') then
+   if locked or amt_cash is distinct from (p->>'cash')::int or amt_upi is distinct from (p->>'upi')::int then return '{"error":"balance"}';end if;
+   insert into shifts values(d,amt_cash,amt_upi,who);
+ else
+  select item into c from cases where ref=r for update;
+  if not found then return '{"error":"invalid"}';end if;
+  if a='assign' and (rights='owner' or (rights='operator' and p->>'email'=who and c->>'assigned'='')) and exists(select from members where email=p->>'email' and role in ('owner','operator')) then
+    c:=c||jsonb_build_object('assigned',p->>'email');
+  elsif a in ('rotate','resolve','stage') and (rights='owner' or (rights='operator' and c->>'assigned'=who)) then
+    if a='rotate' then update cases set verifier=p->>'digest',rotated=true where ref=r;
+    elsif a='resolve' then update tickets set resolved=true where ref=r and (p->>'topic' is null or topic=p->>'topic');
+    else
+      if not coalesce(('{"new":["review","cancelled"],"review":["missing","ready","cancelled"],"missing":["review","cancelled"],"ready":["filed","missing","cancelled"],"filed":["approved","rejected","missing"],"approved":["delivered"]}'::jsonb->(c->>'stage')) ? dest,false) then return '{"error":"transition"}';end if;
+      if dest='filed' and coalesce(p->>'suffix','') !~ '^[A-Z0-9]{4}$' then return '{"error":"invalid"}';end if;
+      if dest='filed' and c->>'payment' not in ('none','paid') then return '{"error":"balance"}';end if;
+      if dest='cancelled' and exists(select from audit where ref=r and action='filed') then return '{"error":"transition"}';end if;
+      if dest='cancelled' and c->>'payment' in ('pending','paid') then return '{"error":"balance"}';end if;
+      c:=c||jsonb_build_object('stage',dest);
+    end if;
+  elsif a='verify' and rights in ('owner','cashier') and not locked and c->>'payment' in ('due','pending') and c->>'stage'<>'cancelled' and method in ('cash','upi') then
+    if method='upi' then
+      bank:=p->>'transaction';
+      if coalesce(bank,'') !~ '^[0-9]{12}$' or exists(select from ledger where bank_id=bank) then return '{"error":"duplicate"}';end if;
+    elsif c->>'payment'='pending' then return '{"error":"balance"}';end if;
+    insert into ledger(ref,day,method,amount,bank_id,actor) values(r,d,method,(c->>'amount')::int,bank,who) returning id into receipt;
+    c:=c||jsonb_build_object('payment','paid','method',method,'paidAt',now(),'receipt','SJ-'||receipt);
+  elsif a='refund' and rights='owner' and not locked and c->>'payment'='paid' then
+    insert into ledger(ref,day,method,amount,actor) values(r,d,c->>'method',-(c->>'amount')::int,who);
+    c:=c||jsonb_build_object('payment','refunded','refundedAt',now());
+  elsif a='clear' and rights='owner' and c->>'payment'='pending' then c:=c||'{"payment":"due"}'::jsonb;
+  else return '{"error":"forbidden"}';end if;
+  update cases set item=c where ref=r;
+ end if;
+ insert into audit(actor,action,ref,detail) values(who,case when a='stage' then dest else a end,r,p-'digest'-'transaction');
+ return '{}';
+end;$$;
+revoke all on function public.centre_action(text,jsonb,text,text) from public;
+do $$ begin if exists(select from pg_roles where rolname='service_role') then
+ revoke all on function public.centre_action(text,jsonb,text,text) from anon,authenticated;
+ grant execute on function public.centre_action(text,jsonb,text,text) to service_role;
+end if;end $$;
+

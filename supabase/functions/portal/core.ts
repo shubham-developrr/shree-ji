@@ -1,0 +1,64 @@
+type RPC = (
+  a: string,
+  p: Record<string, unknown>,
+  actor: string | null,
+  client: string,
+) => Promise<any>;
+const encode = (s: string) => new TextEncoder().encode(s);
+async function mac(secret: string, value: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  return [
+    ...new Uint8Array(await crypto.subtle.sign("HMAC", key, encode(value))),
+  ]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+export async function handle(
+  input: any,
+  actor: string | null,
+  ip: string,
+  secret: string,
+  upi: boolean,
+  run: RPC,
+) {
+  const { action: a, payload: source = {} } = input;
+  if (
+    typeof a !== "string" ||
+    !secret ||
+    !source ||
+    JSON.stringify(source).length > 1800
+  )
+    return { error: "invalid" };
+  const p = { ...source };
+  delete p.digest;
+  delete p.newref;
+  const code = String(p.code || "");
+  delete p.code;
+  const client = await mac(secret, "client:" + ip);
+  let issue = "";
+  if (a === "create" || a === "rotate") {
+    const id = a === "create" ? p.key : crypto.randomUUID();
+    if (typeof id !== "string" || !/^[-a-f0-9]{36}$/i.test(id))
+      return { error: "invalid" };
+    const digits = async (label: string) =>
+      String(BigInt("0x" + (await mac(secret, label + id)))).slice(-12);
+    issue = await digits("private");
+    if (a === "create") p.newref = await digits("ref");
+  }
+  if (["track", "report", "ticket"].includes(a) && !/^\d{12}$/.test(code))
+    return { error: "access" };
+  if (a === "report" && !upi) return { error: "forbidden" };
+  if (issue || code)
+    p.digest = await mac(
+      secret,
+      "verify:" + (p.newref || p.ref) + ":" + (issue || code),
+    );
+  const result = await run(a, p, actor, client);
+  return issue && !result.error ? { ...result, code: issue } : result;
+}

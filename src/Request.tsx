@@ -1,0 +1,759 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Clock3,
+  ExternalLink,
+  Info,
+  LockKeyhole,
+  MapPin,
+  Phone,
+  Printer,
+  ShieldCheck,
+} from "lucide-react";
+import { type Service } from "./catalog";
+import "./request.css";
+
+type Translate = (hi: string, en: string) => string;
+type Props = {
+  paused?: boolean;
+  service: Service;
+  t: Translate;
+  api: (action: string, payload?: any) => Promise<any>;
+  walkin: boolean;
+  go: (id: string) => void;
+  rate?: { amount: number; until: string };
+  centre: {
+    address: string;
+    hours: string;
+    phone: string;
+    upi: string;
+    payee: string;
+  };
+};
+type Slip = { ref: string; code: string; amount: number; slot: string };
+const areas = [
+  ["sadar", "सदर", "Sadar"],
+  ["pindra", "पिंड्रा", "Pindra"],
+  ["rajatalab", "राजातालाब", "Rajatalab"],
+] as const;
+const variants = [
+  ["new", "मेरा पहला पैन", "My first PAN"],
+  ["correction", "मौजूदा पैन में सुधार", "Correct an existing PAN"],
+] as const;
+const hours = ["10", "12", "14", "16"];
+const assisted = new Set(["income", "caste", "domicile", "pan"]);
+
+// Calendar arithmetic in India, independent of the visitor's browser time zone.
+function visitDays() {
+  const day = new Date(Date.now() + 330 * 60_000);
+  const result: string[] = [];
+  for (let n = 0; n < 14; n++) {
+    day.setUTCDate(day.getUTCDate() + 1);
+    if (day.getUTCDay() !== 0) result.push(day.toISOString().slice(0, 10));
+  }
+  return result;
+}
+
+function dateText(date: string, t: Translate) {
+  return new Date(date.slice(0, 10) + "T12:00:00+05:30").toLocaleDateString(
+    t("hi-IN", "en-IN"),
+    {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      weekday: "short",
+      timeZone: "Asia/Kolkata",
+    },
+  );
+}
+
+function timeText(hour: string, t: Translate) {
+  return t(
+    hour === "10"
+      ? "सुबह 10 बजे"
+      : hour === "12"
+        ? "दोपहर 12 बजे"
+        : hour === "14"
+          ? "दोपहर 2 बजे"
+          : "शाम 4 बजे",
+    hour === "10" ? "10 AM" : (Number(hour) % 12 || 12) + " PM",
+  );
+}
+
+function rupees(amount: number) {
+  return "₹" + amount.toLocaleString("en-IN");
+}
+
+export default function Request(props: Props) {
+  // A different service or a switch to the staff counter starts a separate intake.
+  return (
+    <ServiceRequest
+      key={props.service.id + (props.walkin ? "-counter" : "-online")}
+      {...props}
+    />
+  );
+}
+
+function ServiceRequest({
+  service,
+  t,
+  api,
+  walkin,
+  go,
+  rate,
+  centre,
+  paused,
+}: Props) {
+  const [choice, setChoice] = useState("");
+  const [day, setDay] = useState("");
+  const [hour, setHour] = useState("");
+  const [quote, setQuote] = useState<{ amount: number; until: string } | null>(
+    null,
+  );
+  const [consent, setConsent] = useState(false);
+  const [slip, setSlip] = useState<Slip | "cleared" | null>(null);
+  const [idleWarning, setIdleWarning] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submitting = useRef(false);
+  const attempt = useRef<{ signature: string; key: string } | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusStep = () => requestAnimationFrame(() => heading.current?.focus());
+  const pan = service.id === "pan";
+  const available = assisted.has(service.id) && !paused;
+  const name = t(service.hi, service.en);
+  const choices = pan ? variants : areas;
+  const selected = choices.find(([value]) => value === choice);
+  const choiceText = selected ? t(selected[1], selected[2]) : "";
+  const days = visitDays();
+  const slot = day && hour ? day + "/" + hour : "";
+  const amount = rate?.amount || 0;
+  const hasUPI = Boolean(centre.upi && centre.payee);
+  const portal = pan
+    ? t(
+        "https://www.incometaxindia.gov.in/hi/pan",
+        "https://www.incometaxindia.gov.in/en/pan",
+      )
+    : /^https?:\/\//i.test(service.url)
+      ? service.url
+      : "";
+  const visit = (value: string) => {
+    if (walkin) return t("काउंटर पर", "At the counter");
+    if (!value) return t("समय नहीं चुना", "No appointment selected");
+    const [d, h] = value.split("/");
+    return dateText(d, t) + " · " + timeText(h, t) + " IST";
+  };
+  const back = () => go(walkin ? "staff" : "services");
+  const backText = walkin
+    ? t("काउंटर पर लौटें", "Back to counter")
+    : t("सभी सेवाएँ", "All services");
+
+  useEffect(() => {
+    if (!slip || slip === "cleared") return;
+    let warn: number;
+    let clear: number;
+    function stop() {
+      window.clearTimeout(warn);
+      window.clearTimeout(clear);
+    }
+    function removeSlip() {
+      stop();
+      setSlip("cleared");
+    }
+    function extend() {
+      stop();
+      setIdleWarning(false);
+      warn = window.setTimeout(() => setIdleWarning(true), 150_000);
+      clear = window.setTimeout(removeSlip, 180_000);
+    }
+    extend();
+    const activity = ["pointerdown", "keydown", "afterprint"];
+    activity.forEach((event) => window.addEventListener(event, extend));
+    window.addEventListener("beforeprint", stop);
+    window.addEventListener("pagehide", removeSlip);
+    return () => {
+      stop();
+      activity.forEach((event) => window.removeEventListener(event, extend));
+      window.removeEventListener("beforeprint", stop);
+      window.removeEventListener("pagehide", removeSlip);
+    };
+  }, [slip]);
+
+  function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    if (day && (!days.includes(day) || !hours.includes(hour))) {
+      setDay("");
+      setHour("");
+      setError(
+        t(
+          "मुलाकात की तारीख और समय फिर चुनें।",
+          "Choose the visit date and time again.",
+        ),
+      );
+      return;
+    }
+    setError("");
+    setConsent(false);
+    setQuote({ amount, until: rate?.until || "" });
+    focusStep();
+  }
+
+  function edit() {
+    setQuote(null);
+    setConsent(false);
+    setError("");
+    focusStep();
+  }
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!consent || !quote || submitting.current || slip || !selected) return;
+    if (
+      quote.amount !== amount ||
+      quote.until !== (rate?.until || "") ||
+      (day && !days.includes(day))
+    ) {
+      edit();
+      setError(
+        t(
+          "शुल्क या तारीख बदल गई है। फिर से जाँचें।",
+          "The fee or date changed. Review your choices again.",
+        ),
+      );
+      return;
+    }
+    submitting.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const payload = {
+        service: service.id,
+        variant: pan ? choice : "",
+        area: pan ? "" : choice,
+        slot,
+        walkin,
+        consent: true,
+        amount: quote.amount,
+      };
+      const signature = JSON.stringify(payload);
+      if (attempt.current?.signature !== signature) {
+        attempt.current = { signature, key: crypto.randomUUID() };
+      }
+      const result: Slip = await api("create", {
+        ...payload,
+        key: attempt.current.key,
+      });
+      if (!result?.ref || !result.code) {
+        throw new Error(
+          t(
+            "पर्ची नहीं मिली। इसी अनुरोध को फिर भेजें।",
+            "No slip received. Retry this same request.",
+          ),
+        );
+      }
+      attempt.current = null;
+      setSlip(result);
+      focusStep();
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : t("फिर कोशिश करें।", "Please try again."),
+      );
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  const centreInfo = (centre.address || centre.phone || centre.hours) && (
+    <div className="rq-centre">
+      <h3>{t("श्रीजी इंटरनेट, वाराणसी", "Shreeji Internet, Varanasi")}</h3>
+      {centre.address && (
+        <p>
+          <MapPin />
+          {centre.address}
+        </p>
+      )}
+      {centre.hours && (
+        <p>
+          <Clock3 />
+          {centre.hours}
+        </p>
+      )}
+      {centre.phone && (
+        <p>
+          <Phone />
+          <a href={"tel:" + centre.phone.replace(/[^+\d]/g, "")}>
+            {centre.phone}
+          </a>
+        </p>
+      )}
+    </div>
+  );
+
+  const summary = (fee: number, appointment: string, until?: string) => (
+    <dl className="rq-summary">
+      <div>
+        <dt>{t("सेवा", "Service")}</dt>
+        <dd>{name}</dd>
+      </div>
+      <div>
+        <dt>{pan ? t("अनुरोध", "Request") : t("तहसील", "Tehsil")}</dt>
+        <dd>{choiceText}</dd>
+      </div>
+      <div>
+        <dt>{t("केंद्र पर मुलाकात", "Centre visit")}</dt>
+        <dd>{visit(appointment)}</dd>
+      </div>
+      <div>
+        <dt>{t("केंद्र का शुल्क", "Centre fee")}</dt>
+        <dd>{rupees(fee)}</dd>
+      </div>
+      {until && (
+        <div>
+          <dt>{t("शुल्क की वैधता", "Rate valid through")}</dt>
+          <dd>{dateText(until, t)}</dd>
+        </div>
+      )}
+    </dl>
+  );
+
+  if (slip === "cleared")
+    return (
+      <section className="request" aria-labelledby="rq-title">
+        <div className="rq-slip">
+          <h1 id="rq-title" aria-live="polite">
+            {t("पर्ची स्क्रीन से हटा दी गई है", "Slip cleared from this screen")}
+          </h1>
+          <p>
+            {t(
+              "आपका अनुरोध दर्ज है। स्थिति देखने के लिए पर्ची के दोनों नंबर डालें। कोड खो गया हो तो केंद्र आएँ।",
+              "Your request is saved. Use both numbers from your slip to track it. Visit the centre if you lost your code.",
+            )}
+          </p>
+          <div className="rq-actions">
+            <button type="button" onClick={back} className="rq-link">
+              <ArrowLeft />
+              {backText}
+            </button>
+            <button
+              type="button"
+              className="rq-button"
+              onClick={() => go("track")}
+            >
+              {t("स्थिति देखें", "Track request")}
+              <ArrowRight />
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+
+  if (slip)
+    return (
+      <section className="request" aria-labelledby="rq-title">
+        <article className="rq-slip">
+          <div className="rq-done">
+            <CheckCircle2 aria-hidden="true" />
+            <div>
+              <p>{t("श्रीजी इंटरनेट • वाराणसी", "Shreeji Internet • Varanasi")}</p>
+              <h1 id="rq-title" ref={heading} tabIndex={-1}>
+                {t("अनुरोध दर्ज हुआ", "Request received")}
+              </h1>
+            </div>
+          </div>
+          <p>
+            {t(
+              "यह केंद्र की पर्ची है। विभाग में आवेदन जमा होना अभी बाकी है।",
+              "This slip records your request at the centre. Official filing is still pending.",
+            )}
+          </p>
+          <dl className="rq-keys">
+            <div>
+              <dt>{t("अनुरोध संख्या", "Request number")}</dt>
+              <dd dir="ltr">{slip.ref}</dd>
+            </div>
+            <div>
+              <dt>
+                <LockKeyhole />
+                {t("निजी कोड", "Private code")}
+              </dt>
+              <dd dir="ltr">{slip.code}</dd>
+            </div>
+          </dl>
+          <p className="rq-note rq-save">
+            {t(
+              "दोनों अभी लिख लें या पर्ची प्रिंट करें। निजी कोड सिर्फ़ एक बार दिखेगा। इसे किसी से साझा न करें।",
+              "Write down both values or print the slip now. Your private code is shown only once. Keep it confidential.",
+            )}
+          </p>
+          <p className="rq-hint rq-idle" role="status">
+            {idleWarning
+              ? t(
+                  "पर्ची 30 सेकंड में हट जाएगी। इसे देखने के लिए स्क्रीन छुएँ या कोई कुंजी दबाएँ।",
+                  "The slip will clear in 30 seconds. Tap the screen or press any key to keep it open.",
+                )
+              : t(
+                  "3 मिनट तक कोई गतिविधि न होने पर पर्ची स्क्रीन से हट जाएगी।",
+                  "The slip clears after 3 minutes of inactivity.",
+                )}
+          </p>
+          {summary(slip.amount, slip.slot)}
+          <p>
+            {t(
+              "स्थिति देखने के लिए अनुरोध संख्या और निजी कोड डालें।",
+              "Use your request number and private code to check progress.",
+            )}{" "}
+            {slip.amount > 0 &&
+              (hasUPI
+                ? t(
+                    "ट्रैकिंग पेज पर UPI भुगतान का विवरण देखें और भुगतान की जानकारी दें।",
+                    "Open tracking for UPI details and to report a payment.",
+                  )
+                : t(
+                    "भुगतान केंद्र पर करें और रसीद लें।",
+                    "Pay at the counter and collect a receipt.",
+                  ))}
+          </p>
+          {centreInfo}
+          <div className="rq-actions">
+            <button
+              type="button"
+              className="rq-button rq-outline"
+              onClick={() => window.print()}
+            >
+              <Printer />
+              {t("पर्ची प्रिंट करें", "Print slip")}
+            </button>
+            <button
+              type="button"
+              className="rq-button"
+              onClick={() => go("track")}
+            >
+              {t("स्थिति देखें", "Track request")}
+              <ArrowRight />
+            </button>
+          </div>
+          <button type="button" onClick={back} className="rq-link rq-return">
+            <ArrowLeft />
+            {backText}
+          </button>
+        </article>
+      </section>
+    );
+
+  return (
+    <section className="request" aria-labelledby="rq-title">
+      <button type="button" className="rq-link" disabled={busy} onClick={back}>
+        <ArrowLeft />
+        {backText}
+      </button>
+      <h1 id="rq-title">{name}</h1>
+      {paused && (
+        <p role="alert">
+          {t("नए अनुरोध फिलहाल बंद हैं।", "New requests temporarily paused.")}
+        </p>
+      )}
+      <p className="rq-intro">{t(service.info[0], service.info[1])}</p>
+      {available && (
+        <button
+          type="button"
+          className="rq-link rq-jump"
+          onClick={() => {
+            heading.current?.focus();
+            heading.current?.scrollIntoView({ block: "start" });
+          }}
+        >
+          {t("सीधे अनुरोध फ़ॉर्म पर जाएँ", "Skip to request form")}
+          <ArrowDown />
+        </button>
+      )}
+      <div className="rq-columns">
+        <div className="rq-guide">
+          {service.docs.length > 0 && (
+            <>
+              <h2>
+                <ClipboardList />
+                {t("क्या तैयार रखें", "What to have ready")}
+              </h2>
+              <ul>
+                {service.docs.map(([hi, en], i) => (
+                  <li key={i}>
+                    <Check />
+                    {t(hi, en)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {pan && (
+            <p className="rq-note">
+              <a
+                target="_blank"
+                rel="noopener noreferrer"
+                href={t(
+                  "https://www.incometax.gov.in/iec/foportal/hi/help/e-filing-generate-instant-e-pan-faq",
+                  "https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/Instant%20e-PAN-faq",
+                )}
+              >
+                {t(
+                  "निःशुल्क तत्काल ई-पैन की पात्रता जाँचें",
+                  "Check eligibility for free Instant e-PAN",
+                )}
+                <ExternalLink />
+              </a>
+            </p>
+          )}
+          {available && portal && (
+            <a
+              className="rq-portal"
+              href={portal}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {pan
+                ? t(
+                    "आवेदन, सुधार और दोबारा प्रिंट के विकल्प देखें",
+                    "Find PAN application, correction and reprint options",
+                  )
+                : t(
+                    "खुद आवेदन करने के लिए आधिकारिक पोर्टल खोलें",
+                    "Visit the official portal to apply yourself",
+                  )}
+              <ExternalLink />
+            </a>
+          )}
+          <p className="rq-safety">
+            <ShieldCheck />
+            {t(
+              "मूल कागज़ अपने पास रखें। किसी को अपना ओटीपी या यूपीआई पिन न बताएं।",
+              "Keep your originals with you. Never share an OTP or UPI PIN.",
+            )}
+          </p>
+          {centreInfo}
+        </div>
+        {!available ? (
+          <div className="rq-panel">
+            <h2>{t("आगे कैसे बढ़ें", "Where to go next")}</h2>
+            <p>
+              {t(
+                "इस सेवा के लिए यहाँ मार्गदर्शन मिलता है। आवेदन या भुगतान संबंधित विभाग या अधिकृत सेवा प्रदाता के पास करें।",
+                "This page provides guidance. Apply or pay directly with the department or authorised provider.",
+              )}
+            </p>
+            {portal ? (
+              <a
+                className="rq-button"
+                href={portal}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("आधिकारिक वेबसाइट खोलें", "Open official website")}
+                <ExternalLink />
+              </a>
+            ) : (
+              <p className="rq-note">
+                {t(
+                  "अपने सेवा प्रदाता की आधिकारिक वेबसाइट या नज़दीकी अधिकृत शाखा से संपर्क करें।",
+                  "Use your provider’s official website or contact its nearest authorised branch.",
+                )}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="rq-panel">
+            <div className="rq-stage">
+              <span>
+                {walkin
+                  ? t("काउंटर पर सहायता", "Counter assistance")
+                  : t("केंद्र की सहायता", "Centre assistance")}
+              </span>
+              <span>
+                {quote
+                  ? t("चरण 2 / 2", "Step 2 of 2")
+                  : t("चरण 1 / 2", "Step 1 of 2")}
+              </span>
+            </div>
+            <h2 ref={heading} tabIndex={-1}>
+              {quote
+                ? t("अनुरोध जाँचें", "Review your request")
+                : t("सहायता का अनुरोध करें", "Request assistance")}
+            </h2>
+            {!quote ? (
+              <form key="details" onSubmit={review}>
+                <fieldset>
+                  <legend>
+                    {pan
+                      ? t("आपको क्या चाहिए?", "What do you need?")
+                      : t(
+                          "वाराणसी में अपनी तहसील चुनें",
+                          "Choose your tehsil in Varanasi",
+                        )}
+                  </legend>
+                  <div className="rq-choices">
+                    {choices.map(([value, hi, en]) => (
+                      <label key={value}>
+                        <input
+                          type="radio"
+                          required
+                          name={pan ? "variant" : "area"}
+                          value={value}
+                          checked={choice === value}
+                          onChange={() => setChoice(value)}
+                        />
+                        {t(hi, en)}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="rq-hint">
+                    {pan
+                      ? t(
+                          "कार्ड खो गया है? आधिकारिक पोर्टल पर दोबारा प्रिंट का विकल्प देखें। दूसरा पैन न बनवाएँ।",
+                          "Lost your card? Use the reprint option on the official portal. Avoid applying for a second PAN.",
+                        )
+                      : t(
+                          "दूसरे ज़िले के लिए आधिकारिक पोर्टल पर अपना ज़िला चुनें।",
+                          "For another district, select it on the official portal.",
+                        )}
+                  </p>
+                </fieldset>
+                {!walkin && (
+                  <fieldset>
+                    <legend>
+                      <CalendarDays />
+                      {t("केंद्र आने का समय (वैकल्पिक)", "Centre visit (optional)")}
+                    </legend>
+                    <div className="rq-visit">
+                      <label>
+                        {t("तारीख", "Date")}
+                        <select
+                          name="date"
+                          value={day}
+                          onChange={(event) => {
+                            setDay(event.target.value);
+                            setHour("");
+                          }}
+                        >
+                          <option value="">
+                            {t("अभी समय नहीं चुनना है", "No appointment for now")}
+                          </option>
+                          {days.map((d) => (
+                            <option key={d} value={d}>
+                              {dateText(d, t)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {day && (
+                        <label>
+                          {t("समय (IST)", "Time (IST)")}
+                          <select
+                            name="time"
+                            required
+                            value={hour}
+                            onChange={(event) => setHour(event.target.value)}
+                          >
+                            <option value="">
+                              {t("समय चुनें", "Select time")}
+                            </option>
+                            {hours.map((h) => (
+                              <option key={h} value={h}>
+                                {timeText(h, t)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  </fieldset>
+                )}
+                <div className="rq-fee">
+                  <span>{t("केंद्र का शुल्क", "Centre fee")}</span>
+                  <strong>{rupees(amount)}</strong>
+                </div>
+                <p className="rq-hint">
+                  {t(
+                    "विभाग का शुल्क, यदि लागू हो, अलग है। यहाँ पहचान संख्या या दस्तावेज़ नहीं माँगे जाते।",
+                    "Government charges may apply separately. No identity numbers or uploads are requested here.",
+                  )}
+                </p>
+                {error && (
+                  <p role="alert" className="rq-error">
+                    {error}
+                  </p>
+                )}
+                <button type="submit" className="rq-button rq-wide">
+                  {t("अनुरोध जाँचें", "Review request")}
+                  <ArrowRight />
+                </button>
+              </form>
+            ) : (
+              <form key="review" onSubmit={create} aria-busy={busy}>
+                {summary(quote.amount, slot, quote.until)}
+                <p className="rq-safety">
+                  <Info />
+                  {t(
+                    "इससे केवल केंद्र पर अनुरोध दर्ज होगा। विभाग में आवेदन और उसका शुल्क अलग हैं।",
+                    "This creates a centre request only. Official filing and any government fees are separate.",
+                  )}
+                </p>
+                <label className="rq-consent">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={consent}
+                    disabled={busy}
+                    onChange={(event) => setConsent(event.target.checked)}
+                  />
+                  {walkin
+                    ? t(
+                        "मैंने आवेदक को विवरण और शुल्क पढ़कर सुनाए हैं। उन्होंने केंद्र पर यह अनुरोध दर्ज करने की सहमति दी है।",
+                        "I read the details and fee to the applicant. They agreed to record this request at the centre.",
+                      )
+                    : t(
+                        "मैंने विवरण और शुल्क जाँच लिए हैं। सहायता और स्थिति दिखाने के लिए केंद्र इन जानकारियों को मेरी सहमति से दर्ज कर सकता है।",
+                        "I checked the details and fee. I agree that the centre may record these choices to provide assistance and tracking.",
+                      )}
+                </label>
+                {error && (
+                  <p role="alert" className="rq-error">
+                    {error}
+                  </p>
+                )}
+                <div className="rq-actions">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="rq-button rq-outline"
+                    onClick={edit}
+                  >
+                    <ArrowLeft />
+                    {t("बदलें", "Edit")}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="rq-button rq-submit"
+                  >
+                    {busy
+                      ? t("दर्ज हो रहा है…", "Submitting…")
+                      : t("अनुरोध दर्ज करें", "Submit request")}
+                    <Check />
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
