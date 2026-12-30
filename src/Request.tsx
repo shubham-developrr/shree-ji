@@ -1,3 +1,5 @@
+import { hours, visitDays, dateText, timeText } from "./appointments";
+import { intake, visitAdvice } from "./intake";
 import { Uploads, attachments, type Files } from "./Documents";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -23,6 +25,7 @@ import "./request.css";
 
 type Translate = (hi: string, en: string) => string;
 type Props = {
+  fullSlots: string[];
   version?: number;
   paused?: boolean;
   service: Service;
@@ -48,48 +51,10 @@ const areas = [
 ] as const;
 const variants = [
   ["new", "मेरा पहला पैन", "My first PAN"],
+  ["reprint", "पैन दोबारा प्रिंट", "Reprint PAN"],
   ["correction", "मौजूदा पैन में सुधार", "Correct an existing PAN"],
 ] as const;
-const hours = ["10", "12", "14", "16"];
 const assisted = new Set(["income", "caste", "domicile", "pan"]);
-
-// Calendar arithmetic in India, independent of the visitor's browser time zone.
-function visitDays() {
-  const day = new Date(Date.now() + 330 * 60_000);
-  const result: string[] = [];
-  for (let n = 0; n < 14; n++) {
-    day.setUTCDate(day.getUTCDate() + 1);
-    if (day.getUTCDay() !== 0) result.push(day.toISOString().slice(0, 10));
-  }
-  return result;
-}
-
-function dateText(date: string, t: Translate) {
-  return new Date(date.slice(0, 10) + "T12:00:00+05:30").toLocaleDateString(
-    t("hi-IN", "en-IN"),
-    {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      weekday: "short",
-      timeZone: "Asia/Kolkata",
-    },
-  );
-}
-
-function timeText(hour: string, t: Translate) {
-  return t(
-    hour === "10"
-      ? "सुबह 10 बजे"
-      : hour === "12"
-        ? "दोपहर 12 बजे"
-        : hour === "14"
-          ? "दोपहर 2 बजे"
-          : "शाम 4 बजे",
-    hour === "10" ? "10 AM" : (Number(hour) % 12 || 12) + " PM",
-  );
-}
-
 function rupees(amount: number) {
   return "₹" + amount.toLocaleString("en-IN");
 }
@@ -113,6 +78,7 @@ function ServiceRequest({
   rate,
   centre,
   paused,
+  fullSlots,
   version,
 }: Props) {
   const [choice, setChoice] = useState("");
@@ -132,7 +98,15 @@ function ServiceRequest({
   const heading = useRef<HTMLHeadingElement>(null);
   const focusStep = () => requestAnimationFrame(() => heading.current?.focus());
   const pan = service.id === "pan";
-  const form = service.form?.enabled ? service.form : null;
+  const standard = assisted.has(service.id);
+  const form = standard
+    ? intake(service.id, choice)
+    : service.form?.enabled
+      ? service.form
+      : null;
+  const advice = visitAdvice(service.id);
+  const requiredVisit = !walkin && !!service.visitRequired;
+  const pendingRate = t("शुल्क की पुष्टि बाकी", "Fee to be confirmed");
   const [entry, fill] = useState<{ version?: number; values: string[] }>({
     values: [],
   });
@@ -148,7 +122,9 @@ function ServiceRequest({
   const choices = pan ? variants : areas;
   const selected = choices.find(([value]) => value === choice);
   const choiceText = selected ? t(selected[1], selected[2]) : "";
-  const days = visitDays();
+  const availableHours = (date: string) =>
+    hours.filter((h) => !fullSlots.includes(date + "/" + h));
+  const days = visitDays().filter((d) => availableHours(d).length);
   const slot = day && hour ? day + "/" + hour : "";
   const amount = rate?.amount || 0;
   const hasUPI = Boolean(centre.upi && centre.payee);
@@ -204,7 +180,7 @@ function ServiceRequest({
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (converting || (!selected && !form)) return;
+    if (converting || (standard && !selected) || !form) return;
     if (form && form.fields.some((f, i) => f.required && !answers[i].trim())) {
       setError(
         t("सभी अनिवार्य प्रश्नों के उत्तर दें।", "Complete all required fields."),
@@ -215,7 +191,10 @@ function ServiceRequest({
       setError(t("सभी अनिवार्य फ़ोटो जोड़ें।", "Attach all required scans."));
       return;
     }
-    if (day && (!days.includes(day) || !hours.includes(hour))) {
+    if (
+      (requiredVisit && !slot) ||
+      (day && (!days.includes(day) || !availableHours(day).includes(hour)))
+    ) {
       setDay("");
       setHour("");
       setError(
@@ -247,13 +226,14 @@ function ServiceRequest({
       submitting.current ||
       slip ||
       stale ||
-      (!form && !selected)
+      (standard && !selected)
     )
       return;
     if (
       quote.amount !== amount ||
       quote.until !== (rate?.until || "") ||
-      (day && !days.includes(day))
+      (requiredVisit && !slot) ||
+      (day && (!days.includes(day) || !availableHours(day).includes(hour)))
     ) {
       edit();
       setError(
@@ -306,6 +286,7 @@ function ServiceRequest({
       }
       attempt.current = null;
       updateBundle(undefined);
+      fill({ values: [] });
       setSlip(result);
       focusStep();
     } catch (reason) {
@@ -352,15 +333,15 @@ function ServiceRequest({
         <dt>{t("सेवा", "Service")}</dt>
         <dd>{name}</dd>
       </div>
-      {form ? (
+      {form &&
         !slip &&
         form.fields.map((field, i) => (
           <div key={i}>
             <dt>{t(...field.label)}</dt>
             <dd>{answerText(field, answers[i], t)}</dd>
           </div>
-        ))
-      ) : (
+        ))}
+      {standard && (
         <div>
           <dt>{pan ? t("अनुरोध", "Request") : t("तहसील", "Tehsil")}</dt>
           <dd>{choiceText}</dd>
@@ -372,7 +353,7 @@ function ServiceRequest({
       </div>
       <div>
         <dt>{t("केंद्र का शुल्क", "Centre fee")}</dt>
-        <dd>{rupees(fee)}</dd>
+        <dd>{until || fee ? rupees(fee) : pendingRate}</dd>
       </div>
       {until && (
         <div>
@@ -428,7 +409,7 @@ function ServiceRequest({
             </div>
           </div>
           <p>
-            {form
+            {!standard
               ? t(
                   "यह केंद्र पर अनुरोध दर्ज होने की पर्ची है।",
                   "This slip confirms that the centre received your request.",
@@ -468,7 +449,15 @@ function ServiceRequest({
                   "The slip clears after 3 minutes of inactivity.",
                 )}
           </p>
-          {summary(slip.amount, slip.slot)}
+          {summary(slip.amount, slip.slot, quote?.until)}
+          {slip.slot && (
+            <p className="rq-note">
+              {t(
+                "श्रीजी केंद्र पर समय आरक्षित है। यह सरकारी कार्यालय की बुकिंग नहीं है।",
+                "Your time at Shreeji is reserved. Government appointments are separate.",
+              )}
+            </p>
+          )}
           <p>
             {t(
               "स्थिति देखने के लिए अनुरोध संख्या और निजी कोड डालें।",
@@ -540,6 +529,38 @@ function ServiceRequest({
       )}
       <div className="rq-columns">
         <div className="rq-guide">
+          {available && (
+            <section className="visitAdvice">
+              <h2>
+                <CalendarDays />
+                {t("क्या केंद्र आना होगा?", "Do I need to visit?")}
+              </h2>
+              <p>
+                <strong>
+                  {walkin
+                    ? t("काउंटर पर आवेदन", "Walk-in request")
+                    : requiredVisit
+                      ? t(
+                          "श्रीजी केंद्र पर अपॉइंटमेंट ज़रूरी है।",
+                          "A Shreeji appointment is required.",
+                        )
+                      : t(
+                          "ऑनलाइन अनुरोध के लिए श्रीजी आना ज़रूरी नहीं है।",
+                          "No Shreeji visit is needed to send this request.",
+                        )}
+                </strong>
+              </p>
+              {advice && <p>{t(...advice)}</p>}
+              {!walkin && form?.visits && (
+                <small>
+                  {t(
+                    "नीचे चुना गया समय केवल श्रीजी केंद्र के लिए है। विभाग की बुकिंग अलग है।",
+                    "Book below for Shreeji only. Department appointments are separate.",
+                  )}
+                </small>
+              )}
+            </section>
+          )}
           {service.docs.length > 0 && (
             <>
               <h2>
@@ -596,8 +617,8 @@ function ServiceRequest({
           <p className="rq-safety">
             <ShieldCheck />
             {t(
-              "मूल कागज़ अपने पास रखें। किसी को अपना ओटीपी या यूपीआई पिन न बताएं।",
-              "Keep your originals with you. Never share an OTP or UPI PIN.",
+              "मूल कागज़ अपने पास रखें। ओटीपी और यूपीआई पिन खुद दर्ज करें। इन्हें किसी को न बताएँ।",
+              "Keep originals with you. Enter OTPs and UPI PINs yourself in the official app or portal. Never share them.",
             )}
           </p>
           {centreInfo}
@@ -680,26 +701,7 @@ function ServiceRequest({
               </div>
             ) : !quote ? (
               <form key="details" onSubmit={review}>
-                {form ? (
-                  <>
-                    <p className="rq-hint">
-                      {t(
-                        "तारे वाले प्रश्न अनिवार्य हैं। पहचान पत्र संख्या, बैंक विवरण, पासवर्ड या ओटीपी न लिखें।",
-                        "Starred fields are required. Never enter ID numbers, bank details, passwords or OTPs.",
-                      )}
-                    </p>
-                    <FormFields
-                      form={form}
-                      t={t}
-                      answers={answers}
-                      change={(i, value) => {
-                        const values = [...answers];
-                        values[i] = value;
-                        fill({ values, version });
-                      }}
-                    />
-                  </>
-                ) : (
+                {standard && (
                   <fieldset>
                     <legend>
                       {pan
@@ -718,7 +720,10 @@ function ServiceRequest({
                             name={pan ? "variant" : "area"}
                             value={value}
                             checked={choice === value}
-                            onChange={() => setChoice(value)}
+                            onChange={() => {
+                              if (pan && choice !== value) fill({ values: [] });
+                              setChoice(value);
+                            }}
                           />
                           {t(hi, en)}
                         </label>
@@ -737,17 +742,54 @@ function ServiceRequest({
                     </p>
                   </fieldset>
                 )}
+                {form && (!pan || choice) && (
+                  <>
+                    <p className="rq-hint">
+                      {t(
+                        "तारे वाले प्रश्न अनिवार्य हैं। पहचान पत्र संख्या, बैंक विवरण, पासवर्ड या ओटीपी न लिखें।",
+                        "Starred fields are required. Bring sensitive originals for verification or use the official portal. Never enter ID numbers, banking details, passwords or OTPs here.",
+                      )}
+                    </p>
+                    <FormFields
+                      form={form}
+                      t={t}
+                      answers={answers}
+                      change={(i, value) => {
+                        const values = [...answers];
+                        values[i] = value;
+                        fill({ values, version });
+                      }}
+                    />
+                  </>
+                )}
                 {!walkin && (!form || form.visits) && (
                   <fieldset>
                     <legend>
                       <CalendarDays />
-                      {t("केंद्र आने का समय (वैकल्पिक)", "Centre visit (optional)")}
+                      {requiredVisit
+                        ? t("श्रीजी अपॉइंटमेंट *", "Shreeji appointment *")
+                        : t(
+                            "श्रीजी अपॉइंटमेंट (वैकल्पिक)",
+                            "Shreeji appointment (optional)",
+                          )}
                     </legend>
+                    <p className="rq-hint">
+                      {days.length
+                        ? t(
+                            "सोमवार से शनिवार • अगले 14 दिन • केवल उपलब्ध समय (IST)",
+                            "Monday–Saturday • next 14 days • available times only (IST)",
+                          )
+                        : t(
+                            "सभी समय बुक हैं। काउंटर पर संपर्क करें।",
+                            "All slots are booked. Contact the centre.",
+                          )}
+                    </p>
                     <div className="rq-visit">
                       <label>
                         {t("तारीख", "Date")}
                         <select
                           name="date"
+                          required={requiredVisit}
                           value={day}
                           onChange={(event) => {
                             setDay(event.target.value);
@@ -755,7 +797,12 @@ function ServiceRequest({
                           }}
                         >
                           <option value="">
-                            {t("अभी समय नहीं चुनना है", "No appointment for now")}
+                            {requiredVisit
+                              ? t("तारीख चुनें", "Choose a date")
+                              : t(
+                                  "अभी समय नहीं चुनना है",
+                                  "No appointment for now",
+                                )}
                           </option>
                           {days.map((d) => (
                             <option key={d} value={d}>
@@ -776,7 +823,7 @@ function ServiceRequest({
                             <option value="">
                               {t("समय चुनें", "Select time")}
                             </option>
-                            {hours.map((h) => (
+                            {availableHours(day).map((h) => (
                               <option key={h} value={h}>
                                 {timeText(h, t)}
                               </option>
@@ -798,7 +845,7 @@ function ServiceRequest({
                 )}
                 <div className="rq-fee">
                   <span>{t("केंद्र का शुल्क", "Centre fee")}</span>
-                  <strong>{rupees(amount)}</strong>
+                  <strong>{rate ? rupees(amount) : pendingRate}</strong>
                 </div>
                 <p className="rq-hint">
                   {t(
@@ -846,8 +893,8 @@ function ServiceRequest({
                   <Info />
                   {form
                     ? t(
-                        "आपके उत्तर केंद्र में सुरक्षित किए जाएँगे। इन्हें संचालक और संबंधित कर्मचारी देख सकते हैं।",
-                        "The centre will store your answers. The owner and assigned operator can view them.",
+                        "आपके उत्तर आवेदन के साथ सिंगापुर में रखे जाएँगे। इन्हें केवल संचालक और नियुक्त कर्मचारी देख सकते हैं। यह केंद्र का अनुरोध है। विभागीय आवेदन और शुल्क अलग हैं।",
+                        "Your answers are stored with the request in Singapore. Only the owner and assigned operator can read them. This records a centre request. Official submission and charges are separate.",
                       )
                     : t(
                         "इससे केवल केंद्र पर अनुरोध दर्ज होगा। विभाग में आवेदन और उसका शुल्क अलग हैं।",

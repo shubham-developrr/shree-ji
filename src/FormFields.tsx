@@ -5,6 +5,10 @@ export const kinds: Record<Field["type"], Pair> = {
   textarea: ["विवरण", "Long text"],
   number: ["पूर्ण संख्या", "Whole number"],
   date: ["तारीख", "Date"],
+  past: ["आज या पहले की तारीख", "Date up to today"],
+  phone: ["मोबाइल नंबर", "Mobile number"],
+  pin: ["डाक पिन कोड", "Postal PIN code"],
+  email: ["ईमेल", "Email"],
   select: ["विकल्प सूची", "Dropdown"],
   checkbox: ["सहमति बॉक्स", "Checkbox"],
 };
@@ -64,12 +68,29 @@ export function FormFields({
               </select>
             ) : f.type === "textarea" ? (
               <textarea {...common} maxLength={400} rows={3} />
-            ) : f.type === "checkbox" ? null : f.type === "number" ? (
+            ) : f.type === "checkbox" ? null : [
+                "phone",
+                "pin",
+                "number",
+              ].includes(f.type) ? (
               <input
                 {...common}
                 inputMode="numeric"
-                pattern="[0-9]{1,9}"
-                maxLength={9}
+                pattern={
+                  f.type === "phone"
+                    ? "[6-9][0-9]{9}"
+                    : f.type === "pin"
+                      ? "[1-9][0-9]{5}"
+                      : "[0-9]{1,9}"
+                }
+                placeholder={
+                  f.type === "phone"
+                    ? t("10 अंक", "10 digits")
+                    : f.type === "pin"
+                      ? t("6 अंक", "6 digits")
+                      : undefined
+                }
+                maxLength={f.type === "phone" ? 10 : f.type === "pin" ? 6 : 9}
                 onChange={(e) =>
                   change?.(
                     i,
@@ -80,7 +101,16 @@ export function FormFields({
                 }
               />
             ) : (
-              <input {...common} type={f.type} maxLength={120} />
+              <input
+                {...common}
+                type={f.type === "past" ? "date" : f.type}
+                max={
+                  f.type === "past"
+                    ? new Date(Date.now() + 19800000).toISOString().slice(0, 10)
+                    : undefined
+                }
+                maxLength={120}
+              />
             )}
           </label>
         );

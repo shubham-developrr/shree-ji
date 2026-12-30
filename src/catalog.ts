@@ -24,7 +24,10 @@ export const services: Service[] = [
       "आय प्रमाणपत्र आमदनी aay ay aay praman patra income certificate edistrict e sathi",
     url: eSathi,
     docs: [
-      ["स्वप्रमाणित घोषणा पत्र", "Self-certified declaration"],
+      [
+        "आवेदक की फ़ोटो और स्वप्रमाणित घोषणा पत्र",
+        "Applicant photo and self-certified declaration",
+      ],
       ["राशन कार्ड की प्रति", "Copy of ration card"],
       ["नौकरी करते हैं तो हाल की वेतन पर्ची", "Recent payslip if salaried"],
     ],
@@ -63,7 +66,10 @@ export const services: Service[] = [
       "अधिवास आवास मूल निवास प्रमाणपत्र niwas nivas niwas praman patra adhivas residence address edistrict",
     url: eSathi,
     docs: [
-      ["स्वप्रमाणित घोषणा पत्र", "Self-certified declaration"],
+      [
+        "आवेदक की फ़ोटो और स्वप्रमाणित घोषणा पत्र",
+        "Applicant photo and self-certified declaration",
+      ],
       [
         "राशन कार्ड की प्रति या बिजली का बिल",
         "Copy of ration card or electricity bill",
@@ -93,6 +99,10 @@ export const services: Service[] = [
         "सुधार के लिए मौजूदा पैन और सही विवरण का प्रमाण",
         "Existing PAN and supporting proof for a correction",
       ],
+      [
+        "दोबारा छपाई के लिए मौजूदा पैन और पंजीकृत पते की जाँच",
+        "For a reprint, have the existing PAN ready and check the registered address",
+      ],
     ],
     info: [
       "पहली बार पैन बनवा रहे हैं तो आयकर विभाग की निःशुल्क तत्काल ई-पैन सेवा की पात्रता जाँचें। पैन पहले से है तो सुधार या दोबारा छपाई चुनें।",
@@ -108,6 +118,10 @@ export const services: Service[] = [
       "जन्म प्रमाणपत्र जन्म पंजीकरण janam janm praman patra birth registration nagar nigam crs",
     url: civilRegistration,
     docs: [
+      [
+        "सुधार के लिए पुराना प्रमाण पत्र और सही विवरण का प्रमाण",
+        "For corrections, bring the existing certificate and proof of the correct details",
+      ],
       ["जन्म की तारीख और स्थान", "Date and place of birth"],
       [
         "अस्पताल की जन्म रिपोर्ट या स्थानीय रजिस्ट्रार का माँगा हुआ प्रमाण",
@@ -132,6 +146,10 @@ export const services: Service[] = [
       "मृत्यु प्रमाणपत्र मृत्यु पंजीकरण निधन मरण mrityu mrittyu mrityu praman patra death registration crs",
     url: civilRegistration,
     docs: [
+      [
+        "सुधार के लिए पुराना प्रमाण पत्र और सही विवरण का प्रमाण",
+        "For corrections, bring the existing certificate and proof of the correct details",
+      ],
       [
         "मृतक का सही नाम, मृत्यु की तारीख और स्थान",
         "Full name of the deceased, date and place of death",

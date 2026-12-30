@@ -1,3 +1,4 @@
+import { intake } from "./intake";
 import { services, type Service } from "./catalog";
 export type Pair = [string, string];
 export type Profile = { name: Pair; address: Pair; hours: Pair; phone: string };
@@ -10,7 +11,17 @@ export type Banner = {
 export const standardIds = ["income", "caste", "domicile", "pan"];
 export type Field = {
   label: Pair;
-  type: "text" | "textarea" | "number" | "date" | "select" | "checkbox";
+  type:
+    | "text"
+    | "textarea"
+    | "number"
+    | "date"
+    | "phone"
+    | "pin"
+    | "past"
+    | "email"
+    | "select"
+    | "checkbox";
   required: boolean;
   options: Pair[];
 };
@@ -23,13 +34,16 @@ export type ServiceForm = {
 };
 export type Requirement = { label: Pair; required: boolean };
 export type Listing = Service & {
+  visitRequired?: boolean;
   uploads?: Requirement[];
   hidden?: boolean;
   form?: ServiceForm;
 };
-export type Site = { profile?: Profile; home?: { ids: string[] } } & Partial<
-  Record<`service_${string}`, Listing>
-> &
+export type Site = {
+  fullSlots?: string[];
+  profile?: Profile;
+  home?: { ids: string[] };
+} & Partial<Record<`service_${string}`, Listing>> &
   Partial<Record<`banner${number}`, Banner>> & {
     versions?: Record<string, number>;
   };
@@ -63,7 +77,11 @@ export function catalog(site: Site): Listing[] {
   for (const [key, value] of Object.entries(site))
     if (key.startsWith("service_") && value)
       map.set(key.slice(8), value as Listing);
-  return Array.from(map.values());
+  return Array.from(map.values(), (service) =>
+    standardIds.includes(service.id) || service.form || service.hidden
+      ? service
+      : { ...service, form: intake(service.id) },
+  );
 }
 export function slides(site: Site) {
   const choices = [1, 2, 3]

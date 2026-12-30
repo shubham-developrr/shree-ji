@@ -53,6 +53,10 @@ const form = z
               "textarea",
               "number",
               "date",
+              "phone",
+              "pin",
+              "past",
+              "email",
               "select",
               "checkbox",
             ]),
@@ -68,7 +72,7 @@ const form = z
           ),
       )
       .min(1)
-      .max(12)
+      .max(16)
       .refine((fs) => distinct(fs.map((f) => f.label))),
     steps: z
       .array(
@@ -84,6 +88,7 @@ const form = z
 const listing = z
   .object({
     id,
+    visitRequired: z.boolean().optional(),
     uploads: z
       .array(z.object({ label: pair(80), required: z.boolean() }).strict())
       .max(5)
@@ -107,6 +112,7 @@ const listing = z
   })
   .strict()
   .refine((s) => {
+    if (s.visitRequired && s.form && !s.form.visits) return false;
     if (s.form && ["income", "caste", "domicile", "pan"].includes(s.id))
       return false;
     if (!s.url || services.some((x) => x.id === s.id && x.url === s.url))
@@ -129,7 +135,7 @@ export async function validatePublish(raw: unknown) {
     .object({
       key: text(32),
       version: z.number().int().nonnegative(),
-      value: z.record(z.string(),z.unknown()),
+      value: z.record(z.string(), z.unknown()),
       picture: z.string().optional(),
     })
     .strict()

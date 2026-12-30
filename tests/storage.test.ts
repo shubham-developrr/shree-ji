@@ -1,3 +1,4 @@
+import { sampleAnswers } from "./intake.ts";
 import { samplePdf } from "./pdf.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -70,6 +71,7 @@ test("Private object storage, multiple pages, replay, rollback and closure", asy
       key: crypto.randomUUID(),
       service,
       area: "sadar",
+      answers: sampleAnswers("income"),
       amount: 0,
       version: 1,
       consent: true,

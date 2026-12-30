@@ -1,6 +1,8 @@
 # श्रीजी इंटरनेट · जन सेवा केंद्र, वाराणसी
 
-This Hindi-first Astro and React portal offers English translations and guidance for 28 services. The centre accepts assistance requests for income, caste and domicile certificates and new or corrected PAN cards. The other 24 entries start as guidance and can accept custom applications. Citizens can choose a visit, print a slip, check progress and raise a complaint without creating an account.
+All 28 services have Hindi and English preparation forms. Income, caste, domicile and PAN use dedicated filing rules. PAN has distinct questions for new applications, corrections and reprints. The other 24 use editable templates. Each page explains which checks or appointments belong to the department or provider. Citizens can choose a visit, print a slip, check progress and raise a complaint without creating an account.
+
+Shreeji appointments run Monday through Saturday over the next 14 days at 10 am, noon, 2 pm and 4 pm IST. Each time has four places. Cancelled and rejected requests release their slots. Owners can require booking per service. For eligible new online requests, both slip numbers allow booking or rescheduling in tracking. Staff can filter today's and upcoming visits separately. A centre appointment does not reserve a government appointment.
 
 **A centre slip confirms a request for help.** Staff file applications separately through authorised channels and update the desk manually. The portal has no direct government filing, Aadhaar authentication, banking, automatic payment verification, SMS or email delivery.
 
@@ -56,7 +58,7 @@ Banners are public. Never put personal documents in the banner editor. Merchant 
 ## Custom applications
 
 1. As owner, open सेटिंग्स → सेवाएँ and add a service or select a guidance listing. Enable online and counter applications. The four built-in flows retain their filing rules.
-2. Write Hindi and English labels for 1–12 fields. Choose short text, long text, number, date, checkbox or a list of 2–10 options. Mark required fields and arrange their order. Enable visit booking if needed.
+2. Write Hindi and English labels for 1–16 fields. Choose short text, long text, number, mobile, postal PIN, email, date, past or current date, checkbox or a list of 2–10 options. Mark required fields and arrange their order. Enable visit booking if needed.
 3. Add 1–10 ordered stages between receipt and completion. Use a public label suitable for tracking. Restrict entry to an owner or require payment where needed. Configure the service amount and validity separately in शुल्क. Outstanding fees block completion.
 4. Review both languages and publish. Each application retains the form and workflow in effect at submission. Disabling intake stops new requests. Changes require no deployment.
 
@@ -82,7 +84,7 @@ The only trust anchors are the two unexpired [CCA India roots](https://cca.gov.i
 
 - **Before launch** verify the centre's service authorisations, document lists, visit times, approved fees, privacy notice, retention rules and contact details. Test real hosted sign-in, MFA, role restrictions, request and tracking flows, printing, lost-code recovery and complaint handling with fictional data.
 - **At the desk** require independent proof that a request belongs to someone before replacing a lost code. Identity alone cannot establish ownership. Keep slips out of shared downloads. Mark a case filed only after checking the department acknowledgement. Give the original to the applicant and record only the last four letters or digits in the portal.
-- **Payments** default to ₹0 centre fee when no current rate exists. Set approved whole-rupee amounts and expiry dates in **शुल्क / Fees**. Department fees are separate. Confirm cash only when received. For UPI, match the actual merchant credit, amount and unique 12-digit reference before issuing a receipt. A citizen's payment report stays pending. Avoid collecting twice. Issue refunds through the original channel before recording them here.
+- **Payments** show a pending fee when no current rate exists. No money is due online for these requests. Set approved whole-rupee amounts and expiry dates in **शुल्क / Fees**. Department fees are separate. Confirm cash only when received. For UPI, match the actual merchant credit, amount and unique 12-digit reference before issuing a receipt. A citizen's payment report stays pending. Avoid collecting twice. Issue refunds through the original channel before recording them here.
 - **Day close** reconcile net cash and UPI against actual records before closing the IST day. Closing locks payment and refund entries for that day.
 - **Recovery** use PostgreSQL pg_dump with a protected credentials file, keep encrypted backups off-site and test restoring to an isolated database. Back up staff credentials and the tracking secret separately.
 - **₹0 limits** monitor [Render usage](https://render.com/docs/free) and [Neon usage](https://neon.com/pricing). Free builds or services can pause. Keep a counter fallback. Printing, merchant services and a purchased domain may still cost money. Confirm capacity, support and recovery before relying on the pilot for live operations.

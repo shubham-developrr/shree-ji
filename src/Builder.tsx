@@ -139,7 +139,7 @@ export default function Builder({
               checked={v.visits}
               onChange={(e) => patch({ visits: e.target.checked })}
             />
-            {t("केंद्र पर मुलाकात का विकल्प दें", "Offer optional appointments")}
+            {t("केंद्र की बुकिंग चालू करें", "Enable centre appointments")}
           </label>
           {v.fields.map((f, i) => (
             <div className="formBlock desk-stack" key={i}>
@@ -223,7 +223,7 @@ export default function Builder({
               )}
             </div>
           ))}
-          {v.fields.length < 12 && (
+          {v.fields.length < 16 && (
             <button
               type="button"
               onClick={() => patch({ fields: [...v.fields, empty()] })}

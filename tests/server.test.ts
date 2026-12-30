@@ -1,3 +1,4 @@
+import { sampleAnswers } from "./intake.ts";
 import { samplePdf } from "./pdf.ts";
 import sharp from "sharp";
 import { services } from "../src/catalog.ts";
@@ -108,6 +109,7 @@ test("Hosted API requires MFA, handles sign-out and rejects replay, training tok
         key: crypto.randomUUID(),
         consent: true,
         area: "sadar",
+        answers: sampleAnswers("income"),
         amount: 0,
         service,
         version: 1,
@@ -140,6 +142,7 @@ test("Hosted API requires MFA, handles sign-out and rejects replay, training tok
           key: crypto.randomUUID(),
           consent: true,
           area: "sadar",
+          answers: sampleAnswers("income"),
           amount: 0,
           service,
           version: 1,

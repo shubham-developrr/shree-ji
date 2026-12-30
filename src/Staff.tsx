@@ -71,6 +71,7 @@ type Case = {
   walkin?: boolean;
   created: string;
   restricted?: boolean;
+  hasAnswers?: boolean;
   documents?: Scan[];
   expires?: string;
   stage: Stage;
@@ -148,6 +149,7 @@ type Filter =
   | "all"
   | "outstanding"
   | "active"
+  | "upcoming"
   | "visits"
   | "mine"
   | "unassigned"
@@ -224,6 +226,7 @@ const events: Record<string, [string, string]> = {
   new: ["अनुरोध दर्ज हुआ", "Request created"],
   assign: ["ज़िम्मेदारी सौंपी गई", "Assigned"],
   rotate: ["नया कोड जारी", "Code replaced"],
+  appointment: ["मुलाकात का समय तय हुआ", "Visit scheduled"],
   ticket: ["शिकायत दर्ज हुई", "Complaint opened"],
   verify: ["भुगतान की पुष्टि", "Payment verified"],
   resolve: ["शिकायत सुलझी", "Complaint resolved"],
@@ -251,7 +254,9 @@ function caseName(c: Case, t: Translate, site: Site) {
       ? t("सुधार", "Correction")
       : c.variant === "new"
         ? t("नया", "New")
-        : "";
+        : c.variant === "reprint"
+          ? t("दोबारा प्रिंट", "Reprint")
+          : "";
   return serviceName(c.service, t, site) + (variant ? " · " + variant : "");
 }
 function methodName(method: Method | null, t: Translate) {
@@ -289,7 +294,8 @@ const active = (c: Case) => transitions[c.stage].length > 0;
 const assignedTo = (c: Case, email: string) =>
   c.assigned?.toLowerCase() === email.toLowerCase();
 const isVisit = (c: Case, date: string) =>
-  c.slot?.split("/")[0] === date && c.stage !== "cancelled";
+  c.slot?.split("/")[0] === date &&
+  !["cancelled", "rejected"].includes(c.stage);
 const latinDigits = (value: string) =>
   value.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 2406));
 
@@ -781,6 +787,7 @@ function Queue(
       : t("सभी आवेदन", "All applications"),
     outstanding: t("बाकी और अपुष्ट", "Outstanding"),
     active: t("खुले अनुरोध", "Open requests"),
+    upcoming: t("आगामी मुलाकातें", "Upcoming visits"),
     visits: t("आज की बुकिंग", "Today’s visits"),
     mine: t("मेरे अनुरोध", "Assigned to me"),
     unassigned: t("किसी को नहीं सौंपे", "Unassigned"),
@@ -822,6 +829,12 @@ function Queue(
         return c.payment === "due" || c.payment === "pending";
       case "active":
         return active(c);
+      case "upcoming":
+        return (
+          !!c.slot &&
+          c.slot.slice(0, 10) > today &&
+          !["cancelled", "rejected", "delivered"].includes(c.stage)
+        );
       case "visits":
         return isVisit(c, today);
       case "mine":
@@ -834,7 +847,8 @@ function Queue(
         );
     }
   });
-  if (filter === "visits") rows.sort((a, b) => a.slot!.localeCompare(b.slot!));
+  if (filter === "visits" || filter === "upcoming")
+    rows.sort((a, b) => a.slot!.localeCompare(b.slot!));
   if (billing) {
     const order = { pending: 0, due: 1, paid: 2, refunded: 3, none: 4 };
     rows.sort((a, b) => order[a.payment] - order[b.payment]);
@@ -1455,6 +1469,9 @@ function CaseDetail(props: Workspace & { item: Case }) {
               })
             }
           />
+        )}
+        {c.hasAnswers && canAct && (
+          <Responses key={c.ref} id={c.ref} api={props.api} t={t} />
         )}
         {c.steps && (
           <CustomProgress
@@ -2244,7 +2261,7 @@ function Guides({ data, t, today, ask }: Workspace) {
   const g = data.guidance.find((row) => row.service === id);
   const canPause =
     ["income", "pan", "domicile", "caste"].includes(id) ||
-    !!data.site[`service_${id}`]?.form?.enabled;
+    !!catalog(data.site).find((s) => s.id === id)?.form?.enabled;
   function checkNotice(field: HTMLTextAreaElement) {
     field.setCustomValidity(
       field.value.trim() ? "" : t("सूचना लिखें।", "Enter a notice."),

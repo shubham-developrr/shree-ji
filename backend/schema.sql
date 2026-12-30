@@ -25,6 +25,14 @@ create table if not exists centre.guidance(service text primary key,hi text not 
 create table if not exists centre.limits(k text primary key,expires timestamptz, hits int);
 create index if not exists queue_date on centre.cases ((item->>'created'));
 create index if not exists audit_ref on centre.audit(ref);
+create or replace function centre.slot_available(wanted text,d date)
+returns boolean language plpgsql set search_path=pg_catalog,centre as $$
+begin
+ if wanted is null or wanted !~ '^\d{4}-\d{2}-\d{2}/(10|12|14|16)$' then return false;end if;
+ if left(wanted,10)::date not between d+1 and d+14 or extract(dow from left(wanted,10)::date)=0 then return false;end if;
+ return (select count(*) from cases where item->>'slot'=wanted and item->>'stage' not in ('cancelled','rejected'))<4;
+exception when datetime_field_overflow or invalid_datetime_format then return false;
+end $$;
 create or replace function public.centre_action(a text,p jsonb,actor_id text,client_id text)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,centre as $$
 declare
@@ -48,20 +56,21 @@ begin
       when value->>'hidden'='true' and rights is null then jsonb_build_object('id',value->>'id','hidden',true)
       else value end),'{}')||jsonb_build_object('versions',coalesce(jsonb_object_agg(key,version),'{}')) into site
    from website where rights='owner' or key not like 'banner%' or value->>'enabled'='true' or key='banner1';
+   site:=site||jsonb_build_object('fullSlots',coalesce((select jsonb_agg(occupied) from (select item->>'slot' as occupied from cases where item->>'slot'>d::text and item->>'stage' not in ('cancelled','rejected') group by item->>'slot' having count(*)>=4) busy),'[]'));
    if rights is distinct from 'owner' and site->'banner1'->>'enabled'='false' then site:=jsonb_set(site,'{banner1}','{"enabled":false}');end if;
  end if;
  if a='config' then
  select coalesce(jsonb_agg(to_jsonb(z)),'[]') into price_list from rates z where until>=d;
  return jsonb_build_object('site',site,'rates',price_list,'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g where expires>=d or paused),'[]'));
  end if;
- if a in ('create','track','report','ticket') then
+ if a in ('create','track','report','ticket','appointment') then
    delete from limits where expires<now();
    insert into limits values(client_id||a,now()+interval '10 minutes',1)
     on conflict(k) do update set hits=limits.hits+1 returning hits into n;
    if n>(case when a='create' then 20 else 60 end) and rights is null then return '{"error":"limit"}';end if;
  elsif rights is null or (a in ('publish','rate','member','guide','refund','clear') and rights<>'owner') then return '{"error":"forbidden"}';
  end if;
- if a in ('create','verify','refund','close','rate','desk','publish') then
+ if a in ('create','appointment','verify','refund','close','rate','desk','publish') then
    perform pg_advisory_xact_lock(414560);
  end if;
  if a='publish' then
@@ -77,7 +86,7 @@ begin
    custom:=s not in ('income','caste','domicile','pan');
    if s is null or (p->>'consent') is distinct from 'true'
      or coalesce(p->>'key','')='' or ((p->>'walkin')='true' and coalesce(rights,'') not in ('operator','owner')) then return '{"error":"invalid"}';end if;
-   if (s='pan' and coalesce(p->>'variant','') not in ('new','correction')) or
+   if (s='pan' and coalesce(p->>'variant','') not in ('new','correction','reprint')) or
      (not custom and s<>'pan' and coalesce(p->>'area','') not in ('sadar','pindra','rajatalab')) then return '{"error":"invalid"}';end if;
    select item,rotated into c,changed from cases where request_id=(p->>'key')::uuid;
    if found then
@@ -97,10 +106,13 @@ begin
      scans:=scans||jsonb_build_array(field||jsonb_build_object('hasPdf',(p->'pdfs'->>idx) is not null,'status',case when attachments->>idx is null then 'omitted' else 'pending' end));
    end loop;
    if scans<>'[]' and not exists(select from jsonb_array_elements_text(attachments) f where f like 'scan/%') and (select coalesce(sum(octet_length(encrypted)),0) from centre.scans)+octet_length(attachments::text)+coalesce(octet_length((p->'pdfs')::text),0)>94371840 then return '{"error":"capacity"}';end if;
-   if custom then
-     form:=listing->'form';
+   if p->>'walkin'='true' and slot<>'' then return '{"error":"slot"}';end if;
+   if listing->>'visitRequired'='true' and coalesce(p->>'walkin','false')<>'true' and slot='' then return '{"error":"slot"}';end if;
+   if custom or p ? 'template' then
+     listing:=coalesce(listing,p->'template');
+     form:=coalesce(listing->'form',p->'template'->'form');
      if form->>'enabled' is distinct from 'true' then return '{"error":"invalid"}';end if;
-     if p->>'version' is distinct from rev::text then return '{"error":"formChanged"}';end if;
+     if coalesce(p->>'version','0') is distinct from coalesce(rev,0)::text then return '{"error":"formChanged"}';end if;
      if slot<>'' and (form->>'visits'<>'true' or p->>'walkin'='true') then return '{"error":"slot"}';end if;
      answers:=p->'answers';
      if jsonb_typeof(answers) is distinct from 'array' then return '{"error":"invalid"}';end if;
@@ -117,24 +129,31 @@ begin
          if field->'options'->(answer::int) is null then return '{"error":"invalid"}';end if;
        elsif field->>'type'='checkbox' and answer<>'yes' then return '{"error":"invalid"}';
        elsif field->>'type'='number' and answer !~ '^[0-9]{1,9}$' then return '{"error":"invalid"}';
-       elsif field->>'type'='date' then
+       elsif field->>'type'='phone' then
+         if answer !~ '^[6-9][0-9]{9}$' then return '{"error":"invalid"}';end if;
+       elsif field->>'type'='pin' then
+         if answer !~ '^[1-9][0-9]{5}$' then return '{"error":"invalid"}';end if;
+       elsif field->>'type'='email' then
+         if char_length(answer)>120 or answer !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' then return '{"error":"invalid"}';end if;
+       elsif field->>'type' in ('date','past') then
          if answer !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then return '{"error":"invalid"}';end if;
          begin perform answer::date; exception when datetime_field_overflow or invalid_datetime_format then return '{"error":"invalid"}';end;
+         if field->>'type'='past' and answer::date>d then return '{"error":"invalid"}';end if;
        elsif char_length(answer)>(case when field->>'type'='textarea' then 400 else 120 end) then return '{"error":"invalid"}';
        end if;
        answers:=jsonb_set(answers,array[idx::text],to_jsonb(answer));
      end loop;
    end if;
-   if slot<>'' then
-    if slot !~ '^\d{4}-\d{2}-\d{2}/(10|12|14|16)$' or left(slot,10)::date not between d+1 and d+14 or extract(dow from left(slot,10)::date)=0 then return '{"error":"slot"}';end if;
-    if (select count(*) from cases where item->>'slot'=slot and item->>'stage'<>'cancelled')>=4 then return '{"error":"slot"}';end if;
-   end if;
+   if slot<>'' and not centre.slot_available(slot,d) then return '{"error":"slot"}';end if;
    select coalesce((select amount from rates where service=s and until>=d),0) into fee;
    if (p->>'amount')::int is distinct from fee then return '{"error":"price"}';end if;
    r:=p->>'newref';
    c:=jsonb_build_object('ref',r,'service',s,'stage','new','created',now(),'slot',slot,'area',case when s='pan' or custom then '' else p->>'area' end,
-     'variant',case when s='pan' then p->>'variant' else '' end,'walkin',coalesce((p->>'walkin')::boolean,false),'consentVersion',1,
+     'variant',case when s='pan' then p->>'variant' else '' end,'walkin',coalesce((p->>'walkin')::boolean,false),'consentVersion',1,'visitsAllowed',form->>'visits'='true' and coalesce(p->>'walkin','false')<>'true',
      'assigned','','amount',fee,'payment',case when fee=0 then 'none' else 'due' end,'receipt','','method','');
+   if not custom and form is not null then
+     c:=c||jsonb_build_object('hasAnswers',true,'fields',form->'fields','answers',answers);
+   end if;
    if custom then
      c:=c||jsonb_build_object('serviceLabel',jsonb_build_array(listing->'hi',listing->'en'),'formVersion',rev,'fields',form->'fields','answers',answers,'steps',form->'steps','pos',0,'seq',0);
    end if;
@@ -148,10 +167,16 @@ begin
    insert into audit(actor,action,ref) values(coalesce(who,'citizen'),'new',r);
    return jsonb_build_object('ref',r,'amount',fee,'slot',slot);
  end if;
- if a in ('track','report','ticket') then
+ if a in ('track','report','ticket','appointment') then
    select item into c from cases where ref=r and verifier=p->>'digest' for update;
    if not found then return '{"error":"access"}';end if;
-   if a='ticket' and p->>'topic' in ('delay','documents','payment','other') then
+   if a='appointment' then
+    if c->>'visitsAllowed' is distinct from 'true' or c->>'stage' in ('cancelled','delivered','rejected') then return '{"error":"forbidden"}';end if;
+    if p->>'previous' is distinct from c->>'slot' or not centre.slot_available(slot,d) then return '{"error":"slot"}';end if;
+    c:=c||jsonb_build_object('slot',slot);
+    update cases set item=c where ref=r;
+    insert into audit(actor,action,ref) values('citizen','appointment',r);
+   elsif a='ticket' and p->>'topic' in ('delay','documents','payment','other') then
     insert into tickets values(r,p->>'topic',false) on conflict(ref,topic) do update set resolved=false;
     insert into audit(actor,action,ref) values('citizen','ticket',r);
    elsif a='report' and c->>'payment'='due' and c->>'stage'<>'cancelled' then
@@ -159,7 +184,7 @@ begin
     update cases set item=c where ref=r;
     insert into audit(actor,action,ref) values('citizen','pending',r);
    end if;
-   return jsonb_build_object('ref',r,'stage',c->>'stage','label',c->'label','payment',c->>'payment','amount',c->'amount','slot',c->>'slot','receipt',c->>'receipt','method',c->>'method','paidAt',c->>'paidAt',
+   return jsonb_build_object('ref',r,'stage',c->>'stage','label',c->'label','payment',c->>'payment','amount',c->'amount','slot',c->>'slot','canBook',c->>'visitsAllowed'='true' and c->>'stage' not in ('cancelled','delivered','rejected'),'receipt',c->>'receipt','method',c->>'method','paidAt',c->>'paidAt',
      'originals',case when c->>'stage' not in ('delivered','cancelled','rejected') then (select jsonb_agg(doc->'label') from jsonb_array_elements(c->'documents') doc where doc->>'status'='original') end,
      'timeline',(select jsonb_agg(jsonb_build_object('stage',action,'at',at,'label',detail->'label','suffix',case when action='filed' then detail->>'suffix' end) order by id) from audit where ref=r and action in ('new','review','missing','ready','filed','approved','rejected','delivered','cancelled')),
      'updated',(select max(at) from audit where ref=r),'tickets',coalesce((select jsonb_agg(jsonb_build_object('topic',topic,'resolved',resolved)) from tickets where ref=r),'[]'));

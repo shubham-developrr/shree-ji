@@ -307,7 +307,7 @@ export default function App({ english = false }: { english?: boolean }) {
                     : id === "pan"
                       ? t("नया पैन या सुधार", "New or correction")
                       : s.form?.enabled || (i >= 0 && i < 4)
-                        ? t("शुल्क और दस्तावेज़", "Fees and documents")
+                        ? t("फ़ॉर्म और अपॉइंटमेंट", "Form and appointment")
                         : t("जानकारी देखें", "View guidance")}
                 </small>
               </div>
@@ -609,6 +609,7 @@ export default function App({ english = false }: { english?: boolean }) {
                     </p>
                   )}
                 <Request
+                  fullSlots={site.fullSlots ?? []}
                   version={site.versions?.["service_" + service.id]}
                   paused={guide?.paused}
                   key={page}
@@ -622,7 +623,7 @@ export default function App({ english = false }: { english?: boolean }) {
                 <a href="#services">{t("सभी सेवाएँ", "All services")}</a>
               </section>
             ) : page === "track" ? (
-              <Tracking {...{ api, t }} />
+              <Tracking {...{ api, t }} fullSlots={site.fullSlots ?? []} />
             ) : page === "walkin" && signed ? (
               <>
                 <h1>{t("काउंटर पर नया अनुरोध", "New counter request")}</h1>

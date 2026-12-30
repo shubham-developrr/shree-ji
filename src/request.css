@@ -475,3 +475,20 @@
     padding: 0.35rem 0;
   }
 }
+
+.request .visitAdvice {
+  padding: 1rem;
+  border-radius: 10px;
+  border-inline-start: 4px solid var(--rq-blue);
+  background: color-mix(in srgb, var(--rq-blue) 7%, transparent);
+  margin-bottom: 1.25rem;
+}
+.request .visitAdvice p {
+  margin: 0.55rem 0;
+}
+.request .visitAdvice small {
+  color: var(--rq-muted);
+}
+.request .rq-fee strong {
+  text-align: right;
+}

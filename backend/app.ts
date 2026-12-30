@@ -73,7 +73,7 @@ export function makeApp(opts: Options) {
   app.use("/api", (req, res, next) => {
     const key = req.get("authorization")?.slice(7);
     return express.json({
-      limit: key && sessions.has(key) ? "1150kb" : "16kb",
+      limit: key && sessions.has(key) ? "1150kb" : "24kb",
       inflate: false,
     })(req, res, next);
   });

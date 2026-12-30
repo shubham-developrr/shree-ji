@@ -1,3 +1,4 @@
+import { sampleAnswers } from "./intake.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
@@ -61,6 +62,7 @@ test("full request, assignment, tracking, reconciliation and access control", as
       amount: 0,
       consent: true,
       variant: "new",
+      answers: sampleAnswers("pan", "new"),
       key: crypto.randomUUID(),
     };
     assert.equal((await api("create", pan)).error, "paused");
@@ -91,6 +93,7 @@ test("full request, assignment, tracking, reconciliation and access control", as
       consent: true,
       amount: 20,
       area: "sadar",
+      answers: sampleAnswers("income"),
       service: "income",
     };
     const result = await api("create", payload);

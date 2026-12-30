@@ -220,6 +220,10 @@ function ListingEditor({ item, t, publish }: Props & { item: Listing }) {
             key: "service_" + v.id,
             value: {
               ...v,
+              visitRequired:
+                ((standardIds.includes(v.id) || v.form?.visits) &&
+                  !!v.visitRequired) ||
+                false,
               form: v.form?.enabled
                 ? v.form
                 : item.form
@@ -356,6 +360,19 @@ function ListingEditor({ item, t, publish }: Props & { item: Listing }) {
       </label>
       {!standardIds.includes(v.id) && (
         <Builder t={t} value={v.form} set={(form) => set({ ...v, form })} />
+      )}
+      {(standardIds.includes(v.id) || (v.form?.enabled && v.form.visits)) && (
+        <label className="desk-check">
+          <input
+            type="checkbox"
+            checked={!!v.visitRequired}
+            onChange={(e) => set({ ...v, visitRequired: e.target.checked })}
+          />
+          {t(
+            "ऑनलाइन अनुरोध के लिए श्रीजी अपॉइंटमेंट अनिवार्य करें",
+            "Require a Shreeji appointment for online requests",
+          )}
+        </label>
       )}
       {(standardIds.includes(v.id) || v.form?.enabled) && (
         <Requirements

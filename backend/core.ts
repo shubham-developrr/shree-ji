@@ -1,3 +1,5 @@
+import { intake } from "../src/intake.ts";
+import { services } from "../src/catalog.ts";
 import { verifySignature } from "./signature.ts";
 import { seal, unseal, openPdf } from "./documents.ts";
 import { validatePublish, validService } from "./content.ts";
@@ -56,6 +58,16 @@ export async function handle(
   delete p.digest;
   delete p.newref;
   delete p.pdfs;
+  delete p.template;
+  if (a === "create") {
+    const service = services.find((s) => s.id === p.service);
+    if (service)
+      p.template = {
+        hi: service.hi,
+        en: service.en,
+        form: intake(service.id, p.variant),
+      };
+  }
   const code = String(p.code || "");
   delete p.code;
   const client = await mac(secret, "client:" + ip);
@@ -69,7 +81,10 @@ export async function handle(
     issue = await digits("private");
     if (a === "create") p.newref = await digits("ref");
   }
-  if (["track", "report", "ticket"].includes(a) && !/^\d{12}$/.test(code))
+  if (
+    ["track", "report", "ticket", "appointment"].includes(a) &&
+    !/^\d{12}$/.test(code)
+  )
     return { error: "access" };
   if (a === "report" && !upi) return { error: "forbidden" };
   if (issue || code)

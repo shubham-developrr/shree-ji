@@ -1,3 +1,4 @@
+import { sampleAnswers } from "./intake.ts";
 import sharp from "sharp";
 import { services } from "../src/catalog.ts";
 
@@ -65,6 +66,7 @@ test("Private document validation, assignment, review, encryption and expiry", a
       key: crypto.randomUUID(),
       service,
       area: "sadar",
+      answers: sampleAnswers("income"),
       amount: 0,
       version: 1,
       consent: true,

@@ -1,3 +1,4 @@
+import { hours, visitDays, dateText, timeText } from "./appointments";
 import { useState } from "react";
 import { Printer, LockKeyhole, ShieldCheck, RefreshCw } from "lucide-react";
 import { centre } from "./api";
@@ -8,8 +9,10 @@ const digits = (x: string) =>
     .slice(0, 12);
 export default function Tracking({
   api,
+  fullSlots,
   t,
 }: {
+  fullSlots: string[];
   api: (a: string, p: any) => Promise<any>;
   t: (h: string, e: string) => string;
 }) {
@@ -51,14 +54,14 @@ export default function Tracking({
     documents: t("दस्तावेज़", "Documents"),
     other: t("अन्य", "Other"),
   };
-  async function run(action: string, topic?: string) {
+  async function run(action: string, topic?: string, slot?: string) {
     B(true);
     E("");
     try {
-      I(await api(action, { ref, code, topic }));
+      I(await api(action, { ref, code, topic, slot, previous: item?.slot }));
     } catch (e: any) {
       E(e.message);
-      I(null);
+      if (action !== "appointment") I(null);
     } finally {
       B(false);
     }
@@ -121,6 +124,48 @@ export default function Tracking({
             <p>
               {t("मुलाकात", "Visit")} {item.slot.replace("/", " ")}:00 IST
             </p>
+          )}
+          {item.canBook && (
+            <details className="no-print" key={item.slot}>
+              <summary>
+                {item.slot
+                  ? t("मुलाकात का समय बदलें", "Reschedule centre visit")
+                  : t("केंद्र पर समय लें", "Book a centre visit")}
+              </summary>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(
+                    "appointment",
+                    undefined,
+                    String(new FormData(e.currentTarget).get("slot")),
+                  );
+                }}
+              >
+                <label>
+                  {t("दिन और समय", "Date and time")} (IST)
+                  <select required name="slot" defaultValue="">
+                    <option value="" disabled>
+                      {t("समय चुनें", "Choose a slot")}
+                    </option>
+                    {visitDays().flatMap((day) =>
+                      hours.map((hour) => {
+                        const value = day + "/" + hour;
+                        return value === item.slot ||
+                          fullSlots.includes(value) ? null : (
+                          <option key={value} value={value}>
+                            {dateText(day, t)} · {timeText(hour, t)}
+                          </option>
+                        );
+                      }),
+                    )}
+                  </select>
+                </label>
+                <button className="primary" disabled={busy}>
+                  {t("समय पक्का करें", "Confirm visit")}
+                </button>
+              </form>
+            </details>
           )}
           <p>
             {t("अंतिम अपडेट", "Last updated")}{" "}
