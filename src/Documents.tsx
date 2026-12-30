@@ -1,0 +1,346 @@
+import { useEffect, useRef, useState } from "react";
+import type { Requirement } from "./site";
+type Translate = (hi: string, en: string) => string;
+export function Requirements({
+  items,
+  set,
+  t,
+}: {
+  items: Requirement[];
+  set: (list: Requirement[]) => void;
+  t: Translate;
+}) {
+  return (
+    <section className="desk-stack formBuilder">
+      <h3>
+        {t("दस्तावेज़ अपलोड", "Document uploads")} · {items.length}/5
+      </h3>
+      <small>
+        {t(
+          "केवल ज़रूरी फ़ोटो या स्कैन माँगें। पहचान पत्र, आधार और बैंक विवरण न माँगें। मूल कागज़ों की सूची अलग है।",
+          "Request only essential photos or scans. Exclude IDs, Aadhaar and banking details. The originals checklist is separate.",
+        )}
+      </small>
+      {items.map((d, i) => {
+        const update = (change: Partial<Requirement>) =>
+          set(items.map((v, j) => (i === j ? { ...v, ...change } : v)));
+        return (
+          <div key={i} className="formBlock desk-stack">
+            {([0, 1] as const).map((k) => (
+              <label key={k}>
+                {k === 0 ? "दस्तावेज़ का नाम" : "Document name"} {i + 1}
+                <input
+                  required
+                  maxLength={80}
+                  value={d.label[k]}
+                  onChange={(e) => {
+                    const label = structuredClone(d.label);
+                    label[k] = e.target.value;
+                    update({ label });
+                  }}
+                />
+              </label>
+            ))}
+            <div className="scanOptions">
+              <label className="desk-check">
+                <input
+                  type="checkbox"
+                  checked={d.required}
+                  onChange={(e) => update({ required: e.target.checked })}
+                />
+                {t("अनिवार्य", "Required")}
+              </label>
+              <button
+                type="button"
+                onClick={() => set(items.filter((_, j) => i !== j))}
+              >
+                {t("हटाएँ", "Remove")}
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      {items.length < 5 && (
+        <button
+          type="button"
+          onClick={() => set([...items, { label: ["", ""], required: true }])}
+        >
+          + {t("दस्तावेज़ जोड़ें", "Add document")}
+        </button>
+      )}
+    </section>
+  );
+}
+
+async function convert(file: File) {
+  if (
+    !["image/jpeg", "image/png"].includes(file.type) ||
+    file.size > 8 * 1024 * 1024
+  )
+    throw Error();
+  const image = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+    canvas.width = image.width * scale;
+    canvas.height = image.height * scale;
+    if (Math.min(canvas.width, canvas.height) < 32) throw Error();
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const q of [0.9, 0.78, 0.65, 0.5]) {
+      const data = canvas.toDataURL("image/jpeg", q).split(",")[1];
+      if (data && data.length <= 650000) return data;
+    }
+    throw Error();
+  } finally {
+    image.close();
+  }
+}
+export type Files = (string | null)[];
+export function Uploads({
+  items,
+  t,
+  files,
+  set,
+}: {
+  items: Requirement[];
+  t: Translate;
+  files: Files;
+  set: (files: Files) => void;
+}) {
+  const [busy, wait] = useState(false),
+    [error, fail] = useState(false);
+  return (
+    <fieldset className="scans">
+      <legend>{t("दस्तावेज़ अपलोड", "Document uploads")}</legend>
+      <small>
+        {t(
+          "JPG या PNG, प्रति फ़ाइल 8 MB तक। आधार, पहचान पत्र या बैंक विवरण न भेजें।",
+          "JPG or PNG up to 8 MB each. Do not send Aadhaar, IDs or bank details.",
+        )}
+      </small>
+      {items.map((d, i) => (
+        <div key={i}>
+          <label>
+            {t(...d.label)} ·{" "}
+            {d.required ? t("अनिवार्य", "Required") : t("वैकल्पिक", "Optional")}
+            {!files[i] && (
+              <input
+                type="file"
+                required={d.required}
+                disabled={busy}
+                accept="image/jpeg,image/png"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  wait(true);
+                  fail(false);
+                  try {
+                    const next = [...files];
+                    next[i] = await convert(file);
+                    set(next);
+                  } catch {
+                    fail(true);
+                  } finally {
+                    wait(false);
+                  }
+                }}
+              />
+            )}
+          </label>
+          {files[i] && (
+            <div>
+              <img
+                alt={t(...d.label)}
+                src={"data:image/jpeg;base64," + files[i]}
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => set(files.map((v, j) => (i === j ? null : v)))}
+              >
+                {t("हटाएँ", "Remove")}
+              </button>
+            </div>
+          )}
+        </div>
+      ))}
+      {busy && (
+        <p role="status">{t("फ़ोटो तैयार हो रही है…", "Preparing image…")}</p>
+      )}
+      {error && (
+        <p role="alert">
+          {t(
+            "छोटी और साफ़ JPG या PNG फ़ोटो चुनें।",
+            "Choose a smaller, clear JPG or PNG.",
+          )}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+export type Scan = Requirement & {
+  status: "pending" | "verified" | "original" | "omitted";
+};
+export function ReviewScans({
+  items,
+  t,
+  id,
+  api,
+  decide,
+  closed,
+  expires,
+}: {
+  items: Scan[];
+  t: Translate;
+  id: string;
+  api: (action: string, p: any) => Promise<any>;
+  decide: (index: number, decision: string) => void;
+  closed: boolean;
+  expires: string;
+}) {
+  const [zoom, enlarge] = useState(false);
+  const [preview, show] = useState<{ index: number; image: string } | null>(
+    null,
+  );
+  const [error, fail] = useState(false);
+  const request = useRef(0);
+  function hide() {
+    request.current++;
+    enlarge(false);
+    show(null);
+  }
+  useEffect(() => {
+    const changed = () => {
+      if (document.hidden) hide();
+    };
+    document.addEventListener("visibilitychange", changed);
+    window.addEventListener("beforeprint", hide);
+    return () => {
+      request.current++;
+      document.removeEventListener("visibilitychange", changed);
+      window.removeEventListener("beforeprint", hide);
+    };
+  }, []);
+  useEffect(() => {
+    if (preview) {
+      const timer = setTimeout(
+        hide,
+        Math.min(90000, Date.parse(expires) - Date.now()),
+      );
+      return () => clearTimeout(timer);
+    }
+  }, [preview, expires]);
+  const expired = Date.parse(expires) <= Date.now();
+  return (
+    <section className="desk-stack scanReview">
+      <h3>{t("दस्तावेज़ जाँच", "Document review")}</h3>
+      <small>
+        {closed
+          ? t("फ़ोटो हटा दी गई हैं।", "Images removed.")
+          : expired
+            ? t("समय समाप्त। मूल कागज़ जाँचें।", "Images expired. Check originals.")
+            : t(
+                "फ़ोटो 90 सेकंड में छिप जाएगी। उपलब्धता",
+                "Images hide after 90 seconds. Available until",
+              ) +
+              " " +
+              new Date(expires).toLocaleString("en-IN", {
+                timeZone: "Asia/Kolkata",
+              }) +
+              " IST"}
+      </small>
+      {items.map((d, index) => (
+        <div className="formBlock desk-stack" key={index}>
+          <strong>
+            {t(...d.label)}
+            {d.required ? " *" : ""}
+          </strong>
+          <span>
+            {
+              {
+                verified: t("सत्यापित", "Verified"),
+                pending: t("जाँच बाकी", "Pending"),
+                original: t("मूल कागज़ चाहिए", "Original needed"),
+                omitted: t("नहीं भेजा", "Not submitted"),
+              }[d.status]
+            }
+          </span>
+          {!closed && d.status !== "omitted" && (
+            <>
+              {!expired && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    hide();
+                    fail(false);
+                    if (preview?.index === index) return;
+                    const n = request.current;
+                    try {
+                      const result = await api("viewScan", { ref: id, index });
+                      if (n === request.current && !document.hidden)
+                        show({ index, image: result.image });
+                    } catch {
+                      fail(true);
+                    }
+                  }}
+                >
+                  {preview?.index === index
+                    ? t("छिपाएँ", "Hide image")
+                    : t("फ़ोटो देखें", "View image")}
+                </button>
+              )}
+              {preview?.index === index && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={zoom}
+                    onClick={() => enlarge(!zoom)}
+                  >
+                    {zoom ? t("पूरा देखें", "Fit image") : t("बड़ा करें", "Zoom in")}
+                  </button>
+                  <div className="scanFrame" tabIndex={0}>
+                    <img
+                      className={zoom ? "expanded" : ""}
+                      alt={t(...d.label)}
+                      src={"data:image/jpeg;base64," + preview.image}
+                    />
+                  </div>
+                </>
+              )}
+              <div className="desk-inline">
+                {(["verified", "original"] as const)
+                  .filter((v) => v !== d.status)
+                  .map((v) => (
+                    <button
+                      type="button"
+                      key={v}
+                      onClick={() => {
+                        hide();
+                        decide(index, v);
+                      }}
+                    >
+                      {v === "original"
+                        ? t("मूल कागज़ माँगें", "Require original")
+                        : preview?.index === index
+                          ? t("सत्यापित करें", "Verify scan")
+                          : t("मूल देखा", "Verify in person")}
+                    </button>
+                  ))}
+              </div>
+            </>
+          )}
+        </div>
+      ))}
+      {error && (
+        <small role="alert">
+          {t("फ़ोटो नहीं खुली। पहुँच जाँचें।", "Unable to open image. Check access.")}
+        </small>
+      )}
+    </section>
+  );
+}

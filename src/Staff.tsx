@@ -1,3 +1,4 @@
+import { ReviewScans, type Scan } from "./Documents";
 import {
   useEffect,
   useRef,
@@ -69,6 +70,9 @@ type Case = {
   slot: string | null;
   walkin?: boolean;
   created: string;
+  restricted?: boolean;
+  documents?: Scan[];
+  expires?: string;
   stage: Stage;
   assigned: string | null;
   amount: number;
@@ -103,6 +107,7 @@ type Request = {
   action:
     | "publish"
     | "guide"
+    | "reviewScan"
     | "stage"
     | "assign"
     | "verify"
@@ -208,6 +213,9 @@ const topics: Record<string, [string, string]> = {
   other: ["अन्य", "Other"],
 };
 const events: Record<string, [string, string]> = {
+  viewScan: ["दस्तावेज़ देखा", "Document viewed"],
+  original: ["मूल कागज़ माँगा", "Original requested"],
+  verified: ["दस्तावेज़ सत्यापित", "Document verified"],
   ...stages,
   ...payments,
   new: ["अनुरोध दर्ज हुआ", "Request created"],
@@ -1377,11 +1385,51 @@ function CaseDetail(props: Workspace & { item: Case }) {
             </button>
           </div>
         )}
-        {data.role === "operator" && !c.assigned && (
+        {c.restricted && (
+          <small>
+            {t(
+              "दस्तावेज़ वाले आवेदन संचालक सौंपेंगे।",
+              "An owner must assign applications with uploads.",
+            )}
+          </small>
+        )}
+        {data.role === "operator" && !c.assigned && !c.restricted && (
           <button className="desk-primary" onClick={() => assign(data.email)}>
             <UserRound />
             {t("मुझे सौंपें", "Assign to me")}
           </button>
+        )}
+        {canAct && c.documents && (
+          <ReviewScans
+            id={ref}
+            expires={c.expires!}
+            closed={["delivered", "cancelled", "rejected"].includes(c.stage)}
+            items={c.documents}
+            t={t}
+            api={props.api}
+            decide={(index, decision) =>
+              ask({
+                action: "reviewScan",
+                title: t(...c.documents![index].label),
+                message:
+                  decision === "verified"
+                    ? t(
+                        "मैंने दस्तावेज़ की जाँच कर ली है।",
+                        "I have checked this document.",
+                      )
+                    : t(
+                        "आवेदक को मूल कागज़ लाने का निर्देश दिखाएँ।",
+                        "Ask the applicant to bring the original on their tracking page.",
+                      ),
+                payload: {
+                  ref,
+                  index,
+                  decision,
+                  status: c.documents![index].status,
+                },
+              })
+            }
+          />
         )}
         {c.steps && (
           <CustomProgress

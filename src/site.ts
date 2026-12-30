@@ -21,7 +21,12 @@ export type ServiceForm = {
   fields: Field[];
   steps: Step[];
 };
-export type Listing = Service & { hidden?: boolean; form?: ServiceForm };
+export type Requirement = { label: Pair; required: boolean };
+export type Listing = Service & {
+  uploads?: Requirement[];
+  hidden?: boolean;
+  form?: ServiceForm;
+};
 export type Site = { profile?: Profile; home?: { ids: string[] } } & Partial<
   Record<`service_${string}`, Listing>
 > &

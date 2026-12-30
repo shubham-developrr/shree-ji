@@ -1,3 +1,4 @@
+import { Requirements } from "./Documents";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Check,
@@ -242,6 +243,22 @@ function ListingEditor({ item, t, publish }: Props & { item: Listing }) {
               <li key={i}>{d}</li>
             ))}
           </ul>
+          {(standardIds.includes(v.id) || v.form?.enabled) &&
+            !!v.uploads?.length && (
+              <>
+                <h3>{t("दस्तावेज़ अपलोड", "Document uploads")}</h3>
+                <ul>
+                  {v.uploads.map((d, i) => (
+                    <li key={i}>
+                      {t(...d.label)} ·{" "}
+                      {d.required
+                        ? t("अनिवार्य", "Required")
+                        : t("वैकल्पिक", "Optional")}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           {v.form?.enabled && (
             <>
               <h3>{t("आवेदन फ़ॉर्म", "Application form")}</h3>
@@ -339,6 +356,13 @@ function ListingEditor({ item, t, publish }: Props & { item: Listing }) {
       </label>
       {!standardIds.includes(v.id) && (
         <Builder t={t} value={v.form} set={(form) => set({ ...v, form })} />
+      )}
+      {(standardIds.includes(v.id) || v.form?.enabled) && (
+        <Requirements
+          items={v.uploads ?? []}
+          t={t}
+          set={(uploads) => set({ ...v, uploads })}
+        />
       )}
       <small>
         {standardIds.includes(v.id) || v.form?.enabled

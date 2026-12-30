@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import { services } from "../src/catalog.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -75,6 +77,51 @@ test("Hosted API requires MFA, handles sign-out and rejects replay, training tok
     assert.equal(
       (await (await post("portal", desk, token)).json()).role,
       "owner",
+    );
+    assert.equal((await post("intake", desk, token)).status, 400);
+    const service = "income";
+    const value = {
+      ...services.find((v) => v.id === service),
+      hidden: false,
+      uploads: [{ label: ["पत्र", "Letter"], required: true }],
+    };
+    const published = await post(
+      "portal",
+      {
+        action: "publish",
+        payload: { key: "service_income", version: 0, value },
+      },
+      token,
+    );
+    assert.deepEqual(await published.json(), {});
+    const file = (
+      await sharp({
+        create: { width: 1200, height: 1200, channels: 3, background: "white" },
+      })
+        .jpeg()
+        .toBuffer()
+    ).toString("base64");
+    const intake = await post("intake", {
+      action: "create",
+      payload: {
+        key: crypto.randomUUID(),
+        consent: true,
+        area: "sadar",
+        amount: 0,
+        service,
+        version: 1,
+        files: [file],
+      },
+    });
+    const { ref } = await intake.json();
+    assert.ok(ref);
+    const lookup = { action: "viewScan", payload: { ref, index: 0 } };
+    const preview = await post("portal", lookup, token);
+    assert.equal(preview.headers.get("cache-control"), "no-store");
+    assert.ok((await preview.json()).image);
+    assert.equal(
+      (await (await post("portal", lookup)).json()).error,
+      "forbidden",
     );
     assert.equal((await post("logout", {}, token)).status, 204);
     assert.equal(

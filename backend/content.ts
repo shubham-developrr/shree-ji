@@ -84,6 +84,17 @@ const form = z
 const listing = z
   .object({
     id,
+    uploads: z
+      .array(z.object({ label: pair(80), required: z.boolean() }).strict())
+      .max(5)
+      .refine((items) =>
+        [0, 1].every(
+          (i) =>
+            new Set(items.map((d) => d.label[i].toLowerCase())).size ===
+            items.length,
+        ),
+      )
+      .optional(),
     form: form.optional(),
     hi: text(84).min(1),
     en: text(84).min(1),

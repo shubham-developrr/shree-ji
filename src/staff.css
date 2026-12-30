@@ -1292,3 +1292,25 @@
     padding: 0.6rem;
   }
 }
+
+.desk .scanOptions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.desk .scanFrame {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  max-height: 60vh;
+}
+.desk .scanFrame img.expanded {
+  width: auto;
+  max-width: none;
+}
+.desk .scanReview,
+.desk .scanReview .formBlock {
+  grid-template-columns: minmax(0, 1fr);
+}

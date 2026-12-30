@@ -44,14 +44,27 @@ export function makeApp(opts: Options) {
     },
 
     rateLimit({ windowMs: 60000, limit: 120 }),
+  );
+  app.post(
+    "/api/intake",
+    rateLimit({ windowMs: 600000, limit: 15 }),
+    express.json({ limit: "3300kb", inflate: false }),
     (req, res, next) => {
-      const key = req.get("authorization")?.slice(7);
-      return express.json({
-        limit: key && sessions.has(key) ? "1150kb" : "16kb",
-        inflate: false,
-      })(req, res, next);
+      if (
+        req.body?.action !== "create" ||
+        !Array.isArray(req.body.payload?.files)
+      )
+        return res.status(400).json({ error: "invalid" });
+      next();
     },
   );
+  app.use("/api", (req, res, next) => {
+    const key = req.get("authorization")?.slice(7);
+    return express.json({
+      limit: key && sessions.has(key) ? "1150kb" : "16kb",
+      inflate: false,
+    })(req, res, next);
+  });
   app.post(
     "/api/login",
     rateLimit({ windowMs: 600000, limit: 10 }),
@@ -70,7 +83,7 @@ export function makeApp(opts: Options) {
     sessions.delete(req.get("authorization")?.slice(7) ?? "");
     res.sendStatus(204);
   });
-  app.post("/api/portal", async (req, res) => {
+  app.post(["/api/portal", "/api/intake"], async (req, res) => {
     const auth = req.get("authorization");
     const session = auth?.startsWith("Bearer ")
       ? sessions.get(auth.slice(7))

@@ -1,3 +1,4 @@
+import { Uploads, type Files } from "./Documents";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
@@ -135,7 +136,12 @@ function ServiceRequest({
     values: [],
   });
   const answers = form?.fields.map((_, i) => entry.values[i] ?? "") ?? [];
-  const stale = entry.values.length > 0 && entry.version !== version;
+  const requirements = service.uploads ?? [];
+  const [bundle, updateBundle] = useState<{ version?: number; files: Files }>();
+  const files = bundle?.files ?? requirements.map(() => null);
+  const stale =
+    (!!bundle && bundle.version !== version) ||
+    (entry.values.length > 0 && entry.version !== version);
   const available = (assisted.has(service.id) || !!form) && !paused;
   const name = t(service.hi, service.en);
   const choices = pan ? variants : areas;
@@ -204,6 +210,10 @@ function ServiceRequest({
       );
       return;
     }
+    if (requirements.some((d, i) => d.required && !files[i])) {
+      setError(t("सभी अनिवार्य फ़ोटो जोड़ें।", "Attach all required scans."));
+      return;
+    }
     if (day && (!days.includes(day) || !hours.includes(hour))) {
       setDay("");
       setHour("");
@@ -260,6 +270,7 @@ function ServiceRequest({
       const payload = {
         service: service.id,
         ...(form ? { answers, version } : {}),
+        ...(requirements.length ? { files, version } : {}),
         variant: pan ? choice : "",
         area: pan ? "" : choice,
         slot,
@@ -284,6 +295,7 @@ function ServiceRequest({
         );
       }
       attempt.current = null;
+      updateBundle(undefined);
       setSlip(result);
       focusStep();
     } catch (reason) {
@@ -646,6 +658,7 @@ function ServiceRequest({
                 <button
                   className="rq-button"
                   onClick={() => {
+                    updateBundle(undefined);
                     fill({ values: [] });
                     setDay("");
                     setHour("");
@@ -764,14 +777,22 @@ function ServiceRequest({
                     </div>
                   </fieldset>
                 )}
+                {!!requirements.length && (
+                  <Uploads
+                    items={requirements}
+                    t={t}
+                    files={files}
+                    set={(files) => updateBundle({ files, version })}
+                  />
+                )}
                 <div className="rq-fee">
                   <span>{t("केंद्र का शुल्क", "Centre fee")}</span>
                   <strong>{rupees(amount)}</strong>
                 </div>
                 <p className="rq-hint">
                   {t(
-                    "विभाग का शुल्क, यदि लागू हो, अलग है। यहाँ पहचान संख्या या दस्तावेज़ नहीं माँगे जाते।",
-                    "Government charges may apply separately. No identity numbers or uploads are requested here.",
+                    "विभाग का शुल्क, यदि लागू हो, अलग है।",
+                    "Government charges may apply separately.",
                   )}
                 </p>
                 {error && (
@@ -787,6 +808,25 @@ function ServiceRequest({
             ) : (
               <form key="review" onSubmit={create} aria-busy={busy}>
                 {summary(quote.amount, slot, quote.until)}
+                {!!requirements.length && (
+                  <div className="scans">
+                    <strong>{t("संलग्न दस्तावेज़", "Attached documents")}</strong>
+                    {requirements.map((d, i) => (
+                      <div key={i}>
+                        {t(...d.label)} ·{" "}
+                        {files[i]
+                          ? t("संलग्न", "Attached")
+                          : t("नहीं भेजा", "Not included")}
+                      </div>
+                    ))}
+                    <small>
+                      {t(
+                        "सहमति देने पर फ़ोटो सिंगापुर में एन्क्रिप्ट करके रखी जाएँगी। केवल संचालक और नियुक्त कर्मचारी इन्हें 7 दिन तक या आवेदन बंद होने तक देख सकते हैं।",
+                        "With consent, images are stored encrypted in Singapore. Only the owner and assigned operator can view them for up to 7 days or until closure, whichever comes first.",
+                      )}
+                    </small>
+                  </div>
+                )}
                 <p className="rq-safety">
                   <Info />
                   {form

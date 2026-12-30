@@ -4,6 +4,9 @@ revoke all on schema centre from public;
 create table if not exists centre.website(key text primary key, version integer not null, value jsonb not null, picture text);
 create table if not exists centre.members(email text primary key, role text not null check(role in ('owner','operator','cashier','disabled')));
 create table if not exists centre.cases(ref text primary key, request_id uuid unique not null, verifier text not null, item jsonb not null, rotated boolean default false);
+create table if not exists centre.scans(ref text references centre.cases, idx integer, encrypted text not null, expires timestamptz not null, primary key(ref,idx));
+create index if not exists scan_expiry on centre.scans(expires);
+revoke all on centre.scans from public;
 create table if not exists centre.rates(service text primary key, amount integer not null check(amount between 0 and 100000), until date not null);
 create table if not exists centre.tickets(ref text references centre.cases,topic text,resolved boolean default false, primary key(ref,topic));
 create table if not exists centre.audit(id bigint generated always as identity primary key, at timestamptz default now(),actor text,action text,ref text,detail jsonb);
@@ -16,6 +19,7 @@ create index if not exists audit_ref on centre.audit(ref);
 create or replace function public.centre_action(a text,p jsonb,actor_id text,client_id text)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,centre as $$
 declare
+ requirements jsonb; scans jsonb:='[]'; attachments jsonb; scan_status text; image_data text;
  custom boolean; listing jsonb; form jsonb; field jsonb; answers jsonb; idx int; answer text; pos int; target int; step jsonb; label jsonb;
  site jsonb; setting text:=p->>'key'; rev integer;
  who text:=lower(actor_id); rights text; r text:=p->>'ref'; s text:=p->>'service';
@@ -24,6 +28,7 @@ declare
  dest text:=p->>'stage'; method text:=p->>'method'; bank text; receipt bigint;
  amt_cash int; amt_upi int; locked boolean; changed boolean; oldprice jsonb;
 begin
+ if a in ('create','desk','viewScan','config') then delete from scans where expires<=now();end if;
  select role into rights from members where email=who and role <> 'disabled';
  if a='picture' then
    return coalesce((select jsonb_build_object('picture',picture) from website where key=setting and key in ('banner1','banner2','banner3') and (rights='owner' or value->>'enabled'='true')), '{}');
@@ -71,8 +76,19 @@ begin
      return jsonb_build_object('ref',c->>'ref','amount',c->'amount','slot',c->>'slot');
    end if;
    if exists(select from website where key='service_'||s and value->>'hidden'='true') or exists(select from guidance where service=s and paused) then return '{"error":"paused"}';end if;
+   select value,version into listing,rev from website where key='service_'||s;
+   requirements:=coalesce(listing->'uploads','[]');
+   attachments:=coalesce(p->'files','[]');
+   if jsonb_typeof(attachments)<>'array' then return '{"error":"documents"}';end if;
+   if jsonb_array_length(requirements)>0 and p->>'version' is distinct from rev::text then return '{"error":"formChanged"}';end if;
+   if jsonb_array_length(attachments)<>jsonb_array_length(requirements) then return '{"error":"documents"}';end if;
+   for idx in 0..jsonb_array_length(requirements)-1 loop
+     field:=requirements->idx;
+     if attachments->>idx is null and field->>'required'='true' then return '{"error":"documents"}';end if;
+     scans:=scans||jsonb_build_array(field||jsonb_build_object('status',case when attachments->>idx is null then 'omitted' else 'pending' end));
+   end loop;
+   if scans<>'[]' and (select coalesce(sum(octet_length(encrypted)),0) from centre.scans)+octet_length(attachments::text)>94371840 then return '{"error":"capacity"}';end if;
    if custom then
-     select value,version into listing,rev from website where key='service_'||s;
      form:=listing->'form';
      if form->>'enabled' is distinct from 'true' then return '{"error":"invalid"}';end if;
      if p->>'version' is distinct from rev::text then return '{"error":"formChanged"}';end if;
@@ -113,7 +129,10 @@ begin
    if custom then
      c:=c||jsonb_build_object('serviceLabel',jsonb_build_array(listing->'hi',listing->'en'),'formVersion',rev,'fields',form->'fields','answers',answers,'steps',form->'steps','pos',0,'seq',0);
    end if;
+   if scans<>'[]' then c:=c||jsonb_build_object('documents',scans,'expires',now()+interval '7 days','consentVersion',2);end if;
    insert into cases(ref,request_id,verifier,item) values(r,(p->>'key')::uuid,p->>'digest',c);
+   insert into centre.scans(ref,idx,encrypted,expires)
+     select r,(i-1)::int,enc,now()+interval '7 days' from jsonb_array_elements_text(attachments) with ordinality as files(enc,i) where enc is not null;
    insert into audit(actor,action,ref) values(coalesce(who,'citizen'),'new',r);
    return jsonb_build_object('ref',r,'amount',fee,'slot',slot);
  end if;
@@ -129,8 +148,26 @@ begin
     insert into audit(actor,action,ref) values('citizen','pending',r);
    end if;
    return jsonb_build_object('ref',r,'stage',c->>'stage','label',c->'label','payment',c->>'payment','amount',c->'amount','slot',c->>'slot','receipt',c->>'receipt','method',c->>'method','paidAt',c->>'paidAt',
+     'originals',case when c->>'stage' not in ('delivered','cancelled','rejected') then (select jsonb_agg(doc->'label') from jsonb_array_elements(c->'documents') doc where doc->>'status'='original') end,
      'timeline',(select jsonb_agg(jsonb_build_object('stage',action,'at',at,'label',detail->'label','suffix',case when action='filed' then detail->>'suffix' end) order by id) from audit where ref=r and action in ('new','review','missing','ready','filed','approved','rejected','delivered','cancelled')),
      'updated',(select max(at) from audit where ref=r),'tickets',coalesce((select jsonb_agg(jsonb_build_object('topic',topic,'resolved',resolved)) from tickets where ref=r),'[]'));
+ end if;
+ if a in ('viewScan','reviewScan') then
+    select item into c from cases where ref=r and (rights='owner' or (rights='operator' and item->>'assigned'=who)) for update;
+    if not found then return '{"error":"forbidden"}';end if;
+    idx:=(p->>'index')::int;
+    scan_status:=c->'documents'->idx->>'status';
+    if scan_status is null or scan_status='omitted' or c->>'stage' in ('delivered','cancelled','rejected') then return '{"error":"documents"}';end if;
+    if a='viewScan' then
+      select x.encrypted into image_data from centre.scans x where x.ref=r and x.idx=(p->>'index')::int and expires>now();
+      if not found then return '{"error":"documents"}';end if;
+      insert into audit(actor,action,ref,detail) values(who,a,r,jsonb_build_object('index',idx));
+      return jsonb_build_object('encrypted',image_data);
+    end if;
+    if coalesce(p->>'decision','') not in ('verified','original') or p->>'status' is distinct from scan_status then return '{"error":"transition"}';end if;
+    update cases set item=jsonb_set(c,array['documents',idx::text,'status'],p->'decision') where ref=r;
+    insert into audit(actor,action,ref,detail) values(who,p->>'decision',r,jsonb_build_object('index',idx));
+    return '{}';
  end if;
  if a='answers' then
     select item into c from cases where ref=r and (rights='owner' or (rights='operator' and item->>'assigned'=who));
@@ -142,7 +179,7 @@ begin
  locked:=exists(select from shifts where day=d);
  if a='desk' then
    return jsonb_build_object('site',site,'email',who,'role',rights,'today',jsonb_build_object('cash',amt_cash,'upi',amt_upi),'closed',locked,
-   'cases',coalesce((select jsonb_agg(((case when rights='cashier' then b.item-'area'-'variant' else b.item end)-'answers'-'fields')||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('at',at,'action',action,'actor',actor,'label',detail->'label') order by id) from audit where ref=b.ref),'[]')) order by b.item->>'created' desc) from cases b where rights<>'operator' or b.item->>'assigned' in ('',who)),'[]'),
+   'cases',coalesce((select jsonb_agg(((case when rights='cashier' then b.item-'area'-'variant'-'documents' when rights='operator' and b.item->>'assigned'<>who then (b.item-'documents')||jsonb_build_object('restricted',b.item ? 'documents') else b.item end)-'answers'-'fields')||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('at',at,'action',action,'actor',actor,'label',detail->'label') order by id) from audit where ref=b.ref),'[]')) order by b.item->>'created' desc) from cases b where rights<>'operator' or b.item->>'assigned' in ('',who)),'[]'),
    'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g),'[]'), 'staff',coalesce((select jsonb_agg(to_jsonb(m)) from members m where rights='owner' or email=who),'[]'),
    'rates',coalesce((select jsonb_agg(to_jsonb(rt)) from rates rt),'[]'),
    'tickets',coalesce((select jsonb_agg(to_jsonb(t)) from tickets t join cases b using(ref) where rights='owner' or (rights='operator' and b.item->>'assigned'=who)),'[]'));
@@ -163,9 +200,10 @@ begin
  else
   select item into c from cases where ref=r for update;
   if not found then return '{"error":"invalid"}';end if;
-  if a='assign' and (rights='owner' or (rights='operator' and p->>'email'=who and c->>'assigned'='')) and exists(select from members where email=p->>'email' and role in ('owner','operator')) then
+  if a='assign' and (rights='owner' or (rights='operator' and p->>'email'=who and c->>'assigned'='' and not (c ? 'documents'))) and exists(select from members where email=p->>'email' and role in ('owner','operator')) then
     c:=c||jsonb_build_object('assigned',p->>'email');
   elsif a in ('rotate','resolve','stage') and (rights='owner' or (rights='operator' and c->>'assigned'=who)) then
+
     if a='rotate' then update cases set verifier=p->>'digest',rotated=true where ref=r;
     elsif a='resolve' then update tickets set resolved=true where ref=r and (p->>'topic' is null or topic=p->>'topic');
     elsif c ? 'steps' then
@@ -213,7 +251,9 @@ begin
     c:=c||jsonb_build_object('payment','refunded','refundedAt',now());
   elsif a='clear' and rights='owner' and c->>'payment'='pending' then c:=c||'{"payment":"due"}'::jsonb;
   else return '{"error":"forbidden"}';end if;
+    if a='stage' and dest in ('filed','delivered') and exists(select from jsonb_array_elements(c->'documents') doc where doc->>'required'='true' and doc->>'status'<>'verified') then return '{"error":"pendingScan"}';end if;
   update cases set item=c where ref=r;
+  if a='stage' and dest in ('cancelled','rejected','delivered') then delete from centre.scans where ref=r;end if;
  end if;
  insert into audit(actor,action,ref,detail) values(who,case when a='stage' then dest else a end,r,case when a='stage' and c ? 'steps' then p else p-'digest'-'transaction'-'answers'-'label' end);
  return '{}';

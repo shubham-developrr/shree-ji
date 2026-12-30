@@ -35,6 +35,18 @@ export function endSession() {
 }
 export async function request(t: T, action: string, payload: any = {}) {
   const errors: Record<string, string> = {
+    documents: t(
+      "दस्तावेज़ जाँचें या केंद्र से संपर्क करें।",
+      "Check the documents or contact the centre.",
+    ),
+    capacity: t(
+      "अभी जगह नहीं है। केंद्र से संपर्क करें।",
+      "Document storage is full. Contact the centre.",
+    ),
+    pendingScan: t(
+      "पहले आवश्यक दस्तावेज़ सत्यापित करें।",
+      "Verify required documents first.",
+    ),
     formChanged: t(
       "फ़ॉर्म बदल गया है। पेज फिर खोलकर नई जानकारी जाँचें।",
       "The form changed. Reopen this service to review the updated fields.",
@@ -83,13 +95,20 @@ export async function request(t: T, action: string, payload: any = {}) {
   if (token) headers.Authorization = "Bearer " + token;
   let result;
   try {
-    const res = await fetch(local() ? "http://127.0.0.1:4322" : "/api/portal", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ action, payload }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(15000),
-    });
+    const res = await fetch(
+      local()
+        ? "http://127.0.0.1:4322"
+        : action === "create" && payload.files
+          ? "/api/intake"
+          : "/api/portal",
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action, payload }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      },
+    );
     result = await res.json();
     if (!res.ok) throw Error();
   } catch {

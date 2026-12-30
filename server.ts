@@ -44,7 +44,7 @@ createServer(async (req, res) => {
     req.setEncoding("utf8");
     for await (const part of req) {
       body += part;
-      if (body.length > 1150000) throw Error();
+      if (body.length > 3350000) throw Error();
     }
     const result = await handle(
       JSON.parse(body),
@@ -64,7 +64,7 @@ createServer(async (req, res) => {
     );
     res.end(JSON.stringify(result));
   } catch (e) {
-    console.error((e as Error).message);
+    console.error("Local request failed");
     res.end('{"error":"invalid"}');
   }
 }).listen(4322, "127.0.0.1", () => console.log("LOCAL TRAINING ONLY", origin));

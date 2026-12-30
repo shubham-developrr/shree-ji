@@ -2,7 +2,7 @@
 
 This Hindi-first Astro and React portal offers English translations and guidance for 28 services. The centre accepts assistance requests for income, caste and domicile certificates and new or corrected PAN cards. The other 24 entries start as guidance and can accept custom applications. Citizens can choose a visit, print a slip, check progress and raise a complaint without creating an account.
 
-**A centre slip confirms a request for help.** Staff file applications separately through authorised channels and update the desk manually. The portal has no direct government filing, document upload, Aadhaar authentication, banking, automatic payment verification, SMS or email delivery.
+**A centre slip confirms a request for help.** Staff file applications separately through authorised channels and update the desk manually. The portal has no direct government filing, Aadhaar authentication, banking, automatic payment verification, SMS or email delivery.
 
 ## Run the training demo
 
@@ -50,7 +50,7 @@ Open **कर्मचारी कक्ष → सेटिंग्स** as t
 | शुल्क / Fees | Set an approved whole-rupee fee and its last valid date. Existing requests retain their original amounts. Guidance entries display fees without collecting them online. |
 | सेवा सूचना / Service notices | Publish temporary bilingual notices or pause an intake workflow. |
 
-The backend stores only compressed public banner images and plain text settings. Do not upload personal documents. Merchant account settings and staff authentication secrets remain outside the editor.
+Banners are public. Never put personal documents in the banner editor. Merchant account settings and staff authentication secrets remain outside the editor.
 
 ## Custom applications
 
@@ -59,7 +59,15 @@ The backend stores only compressed public banner images and plain text settings.
 3. Add 1–10 ordered stages between receipt and completion. Use a public label suitable for tracking. Restrict entry to an owner or require payment where needed. Configure the service amount and validity separately in शुल्क. Outstanding fees block completion.
 4. Review both languages and publish. Each application retains the form and workflow in effect at submission. Disabling intake stops new requests. Changes require no deployment.
 
-Collect only essential details. Never request passwords, OTPs, government ID numbers or banking credentials. Answers are stored with the case. Owners and assigned staff can open them on demand. Public tracking and slips omit answers. The builder does not accept file uploads or submit to external departments.
+Collect only essential details. Never request passwords, OTPs, government ID numbers or banking credentials. Answers are stored with the case. Owners and assigned staff can open them on demand. Public tracking and slips omit answers. The portal does not submit to external departments.
+
+## Document review
+
+Use Services → Document uploads for any active application service. Set up to five bilingual labels and mark each required or optional. These are independent of the list of originals to bring. No uploads are enabled initially. Publish only after confirming the centre can collect and process the requested scans in Singapore. Exclude ID cards, Aadhaar and banking information.
+
+Only JPG and PNG photos up to 8 MiB each are accepted by the browser. They are resized locally and submitted as JPEG. The server limits decoded pixels, re-encodes images without metadata and encrypts each with AES-256-GCM using a key derived from TRACKING_SECRET with HKDF. Changing that secret makes retained images unreadable. No public file links are generated. Encoded ciphertext is capped at 90 MiB across the portal. If full, intake with attachments stops. Monitor total database usage separately.
+
+The owner assigns cases with uploads. Only the owner and assigned operator can open scans. Views and decisions are audited. Verify the image or request the original via tracking and verify it in person. Required documents block filing or completion until verified. Access expires after seven days. Expired rows are purged on subsequent configuration, intake, desk or image requests. Closure deletes the files immediately from the active database. Provider backup history may persist. Document names and decisions remain in the case history.
 
 ## Operating checklist
 

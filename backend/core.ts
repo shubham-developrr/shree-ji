@@ -1,3 +1,4 @@
+import { seal, unseal } from "./documents.ts";
 import { validatePublish, validService } from "./content.ts";
 type RPC = (
   a: string,
@@ -33,7 +34,8 @@ export async function handle(
     typeof a !== "string" ||
     !secret ||
     !source ||
-    JSON.stringify(source).length >
+    JSON.stringify(a === "create" ? { ...source, files: undefined } : source)
+      .length >
       (a === "publish" && actor ? 1100000 : a === "create" ? 10000 : 1800)
   )
     return { error: "invalid" };
@@ -73,6 +75,29 @@ export async function handle(
       secret,
       "verify:" + (p.newref || p.ref) + ":" + (issue || code),
     );
+  if (a === "create" && p.files !== undefined) {
+    try {
+      p.files = await seal(p.files, secret, p.newref);
+    } catch {
+      return { error: "documents" };
+    }
+  }
+  if (
+    ["viewScan", "reviewScan"].includes(a) &&
+    (!actor ||
+      typeof p.ref !== "string" ||
+      !Number.isInteger(p.index) ||
+      p.index < 0 ||
+      p.index > 4)
+  )
+    return { error: "forbidden" };
   const result = await run(a, p, actor, client);
+  if (a === "viewScan" && result.encrypted) {
+    try {
+      return { image: unseal(result.encrypted, secret, p.ref, p.index) };
+    } catch {
+      return { error: "documents" };
+    }
+  }
   return issue && !result.error ? { ...result, code: issue } : result;
 }

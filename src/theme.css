@@ -1038,3 +1038,46 @@ footer {
 .customFields [type="checkbox"] {
   cursor: pointer;
 }
+
+.scans,
+.scanReview {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  margin-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.scans label,
+.scans input {
+  display: block;
+  max-width: 100%;
+  margin-block: 0.5rem;
+}
+.scans input::file-selector-button,
+.scans button {
+  padding: 0.55rem;
+  background: #16498a;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.scans img {
+  max-height: 140px;
+  max-width: 100%;
+  display: block;
+  margin-block: 0.5rem;
+}
+.scanReview img {
+  width: 100%;
+  display: block;
+}
+@media print {
+  .scans,
+  .scanReview {
+    display: none !important;
+  }
+}

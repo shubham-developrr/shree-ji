@@ -129,6 +129,14 @@ export default function Tracking({
             })}{" "}
             IST
           </p>
+          {!!item.originals?.length && (
+            <p>
+              {t("केंद्र पर मूल दस्तावेज़ लाएँ", "Bring originals to the centre")} —{" "}
+              {item.originals
+                .map((label: [string, string]) => t(...label))
+                .join(", ")}
+            </p>
+          )}
           {item.timeline?.length > 0 && (
             <details>
               <summary>{t("अनुरोध का इतिहास", "Request history")}</summary>
