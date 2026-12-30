@@ -7,6 +7,7 @@
   },
   "include": [
     "server.ts",
+    "backend/*.ts",
     "tests/*.ts",
     "src/**/*.tsx",
     "src/**/*.ts",

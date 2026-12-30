@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
-import { handle } from "../supabase/functions/portal/core.ts";
+import { handle } from "../backend/core.ts";
 test("full request, assignment, tracking, reconciliation and access control", async () => {
   const db = new PGlite();
   try {
-    await db.exec(readFileSync("supabase/migrations/001_portal.sql", "utf8"));
+    await db.exec(readFileSync("backend/schema.sql", "utf8"));
     const owner = "owner@example.invalid";
     await db.exec(
       "insert into centre.members values ('owner@example.invalid','owner')",

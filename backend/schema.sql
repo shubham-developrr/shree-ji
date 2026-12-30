@@ -1,4 +1,4 @@
--- Only the trusted Edge Function can invoke this transaction boundary.
+-- Only the trusted server can invoke this transaction boundary.
 create schema if not exists centre;
 revoke all on schema centre from public;
 create table if not exists centre.members(email text primary key, role text not null check(role in ('owner','operator','cashier','disabled')));
@@ -133,8 +133,4 @@ begin
  return '{}';
 end;$$;
 revoke all on function public.centre_action(text,jsonb,text,text) from public;
-do $$ begin if exists(select from pg_roles where rolname='service_role') then
- revoke all on function public.centre_action(text,jsonb,text,text) from anon,authenticated;
- grant execute on function public.centre_action(text,jsonb,text,text) to service_role;
-end if;end $$;
-
+create table if not exists centre.last_login(email text primary key, step bigint not null);

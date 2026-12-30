@@ -6,7 +6,7 @@ This Hindi-first Astro and React portal offers English translations and guidance
 
 ## Run the training demo
 
-Use Node.js 22.19 or later and npm from the repository root. Leave Supabase and UPI variables unset. No `.env` file or hosted account is needed.
+Use Node.js 22.19 or later and npm from the repository root. Leave Neon and UPI variables unset. No `.env` file or hosted account is needed.
 
 ```sh
 npm ci
@@ -21,58 +21,21 @@ Open [http://127.0.0.1:4321](http://127.0.0.1:4321) exactly. Keep ports 4321 and
 
 The PGlite database and its key persist together in the ignored `.local-pilot/` directory. To start fresh, stop the server and rename that directory. The demo reapplies the idempotent schema on startup. The original prototype is archived in `legacy/` and excluded from the build. Never upload its data or key.
 
-Run `npm run check`, `npm test` and `npm run build` before release. Stop the dev server before `npm run preview`. The preview uses the built frontend and the same local training API when hosted settings are absent. Publish only `dist/`.
+Run `npm run check`, `npm test` and `npm run build` before release. Stop the dev server before `npm run preview`. The preview uses the built frontend and the same local training API when hosted settings are absent. Deploy with the Node server below.
 
-## Configure a hosted pilot
+## Host on Neon and Render
 
-Use a separate [Supabase Free project](https://supabase.com/docs/guides/getting-started) in **Mumbai (`ap-south-1`)**. The client requests Mumbai and the Edge Function rejects execution elsewhere. Reserve a single HTTPS origin for the site. An existing free Render subdomain is enough.
+Use a dedicated [Neon Free](https://neon.com/pricing) project in AWS Singapore and one [Render Free web service](https://render.com/docs/free) in Singapore. Both the site and its API run in the same Node process. The server applies [the schema](backend/schema.sql) in a transaction at startup. All staff and citizen data is stored in PostgreSQL. The browser never receives the database credentials.
 
-### 1. Install the database and function
-
-From the repository root, use [Supabase CLI v3](https://supabase.com/docs/reference/cli/introduction). Replace `YOUR_PROJECT_REF`, check the target and review the dry run before applying [the migration](supabase/migrations/001_portal.sql).
-
-```sh
-npx supabase@3 login
-npx supabase@3 link YOUR_PROJECT_REF
-npx supabase@3 db push --remote --dry-run
-npx supabase@3 db push --remote
-```
-
-Keep the `centre` schema private. Only the trusted server role should execute `public.centre_action`. Under [Edge Function secrets](https://supabase.com/docs/guides/functions/secrets), set these values **in Supabase only**.
-
-| Secret | Value |
-| --- | --- |
-| `SITE_ORIGIN` | Exact browser origin such as `https://your-site.onrender.com`, with no path or trailing slash |
-| `TRACKING_SECRET` | A new random secret of at least 32 bytes, saved separately in a password manager. Changing it invalidates existing tracking codes. |
-| `ENABLE_UPI` | `false` initially. Set to `true` only after merchant approval and verification. |
-
-Confirm the [function](supabase/functions/portal/index.ts) can read the Supabase-provided `SUPABASE_URL` and server credential (`SUPABASE_SERVICE_ROLE_KEY` for legacy keys). Never put a server key, database password or tracking secret in frontend variables. Deploy with `npx supabase@3 functions deploy portal --use-api`. The [gateway](supabase/config.toml) permits citizen requests without a sign-in token. The function checks staff sessions and MFA, and the database enforces roles.
-
-### 2. Provision the team
-
-In [Supabase Auth](https://supabase.com/docs/guides/auth/general-configuration), set the site URL to the same HTTPS origin, disable public and anonymous signups, enable email/password sign-in and allow [authenticator app MFA](https://supabase.com/docs/guides/auth/auth-mfa/totp). Create each staff account manually with its own strong password and confirmed email. Verify ownership before confirming an address.
-
-For the first owner, run this once in the project's SQL editor after replacing the example with that user's lower-case email.
-
-```sql
-insert into centre.members (email, role)
-values ('owner@example.invalid', 'owner');
-```
-
-On first login, scan the QR code in an authenticator app and verify the code. The owner assigns operator or cashier access in **टीम / Team**. A role entry alone creates no Auth account. When access ends, disable the role and revoke Auth access.
-
-### 3. Publish the static frontend
-
-Choose a [Render Static Site](https://render.com/docs/static-sites) in a Hobby workspace **without a payment method**. Connect the reviewed repository and branch, use `npm ci && npm run build` and set the publish directory to `dist`. Set `NODE_VERSION` to a compatible Node release. Set the public build variables in [.env.example](.env.example) on Render and rebuild after changes.
-
-| Variable | Value |
-| --- | --- |
-| `PUBLIC_SUPABASE_URL` | Supabase project URL without a trailing slash |
-| `PUBLIC_SUPABASE_ANON_KEY` | Browser-safe publishable key (`sb_publishable_…`) |
-| `PUBLIC_ADDRESS`, `PUBLIC_HOURS`, `PUBLIC_PHONE` | Replace all placeholders with verified centre details before going live |
-| `PUBLIC_UPI`, `PUBLIC_PAYEE` | Leave both empty until authorised. Then use the verified merchant UPI ID and matching payee name. |
-
-If Render first assigns the hostname during creation, set `SITE_ORIGIN` and the Auth site URL to that exact address before testing. Get owner approval before connecting a custom domain or enabling payments. When changing domains, update both origin settings and direct visitors to the canonical HTTPS URL.
+1. Select the GitHub branch `shreeji-portal` in Render, Node runtime, Free instance, build `npm ci --include=dev && npm run build`, start `npm start`, health check `/healthz`. Leave paid features and automatic deploys off. Use a workspace without a payment method.
+2. On a private local terminal in this repository run `npm run staff -- your-email@example.org` with the actual owner's email. Enrol the QR in the owner's authenticator app and store the generated password in a password manager. The command puts the account array in a new ignored file in `.local-staff/`. Treat that file as a secret. Keep it outside of shared folders and never send it in chat.
+3. Set these private variables in Render. Never add them to the repository or a frontend variable.
+   - `STAFF_USERS` holds the JSON array from step 2. The first account becomes owner only when there are no members. For another employee, generate their credentials in private, append their account object to the same array and give them a role in Team. Disable their role before removing an account. Staff sessions expire after 15 idle minutes or on service restart.
+   - `DATABASE_URL` holds the direct Neon PostgreSQL connection string for the dedicated database owner. The server verifies the TLS certificate.
+   - `TRACKING_SECRET` holds a permanent random secret of at least 32 bytes. Keep an encrypted backup. Changing it invalidates tracking codes.
+   - `SITE_ORIGIN` defaults to Render's external URL. Override it only for a custom HTTPS origin without a trailing slash.
+   - Leave `ENABLE_UPI=false` until merchant verification is complete. Set `PUBLIC_UPI` and `PUBLIC_PAYEE` only after approval.
+4. Replace `PUBLIC_ADDRESS`, `PUBLIC_HOURS` and `PUBLIC_PHONE` before launch. Rebuild after any public setting changes. Test the public homepage, request, tracking and staff login with fictional data before distributing the URL.
 
 ## Operating checklist
 
@@ -80,5 +43,5 @@ If Render first assigns the hostname during creation, set `SITE_ORIGIN` and the 
 - **At the desk** require independent proof that a request belongs to someone before replacing a lost code. Identity alone cannot establish ownership because the portal stores no applicant name. Keep slips out of shared downloads. Mark a case filed only after checking the department acknowledgement. Give the original to the applicant and record only the last four letters or digits in the portal.
 - **Payments** default to ₹0 centre fee when no current rate exists. Set approved whole-rupee amounts and expiry dates in **शुल्क / Fees**. Department fees are separate. Confirm cash only when received. For UPI, match the actual merchant credit, amount and unique 12-digit reference before issuing a receipt. A citizen's payment report stays pending. Avoid collecting twice. Issue refunds through the original channel before recording them here.
 - **Day close** reconcile net cash and UPI against actual records before closing the IST day. Closing locks payment and refund entries for that day.
-- **Recovery** keep encrypted off-site [backups](https://supabase.com/docs/guides/platform/backups) and test restoring them in isolation. With Docker running, use `npx supabase@3 db dump --remote --schema centre --data-only --use-copy -f BACKUP_PATH` with a fresh protected path outside the repo. Retain the matching migrations and secure the tracking secret separately. Plan Auth recovery separately because this export omits Auth users.
-- **₹0 limits** monitor [Render usage](https://render.com/docs/free) and [Supabase inactivity](https://supabase.com/docs/guides/platform/free-project-pausing). Free builds or services can pause. Keep a counter fallback. Printing, merchant services and a purchased domain may still cost money. Confirm capacity, support and recovery before relying on the pilot for live operations.
+- **Recovery** use PostgreSQL pg_dump with a protected credentials file, keep encrypted backups off-site and test restoring to an isolated database. Back up staff credentials and the tracking secret separately.
+- **₹0 limits** monitor [Render usage](https://render.com/docs/free) and [Neon usage](https://neon.com/pricing). Free builds or services can pause. Keep a counter fallback. Printing, merchant services and a purchased domain may still cost money. Confirm capacity, support and recovery before relying on the pilot for live operations.

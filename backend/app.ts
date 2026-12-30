@@ -1,0 +1,92 @@
+import express from "express";
+import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
+import { randomBytes } from "node:crypto";
+import { authenticate, type Account } from "./auth.ts";
+import { handle } from "./core.ts";
+type Options = {
+  origin: string;
+  accounts: Account[];
+  secret: string;
+  upi: boolean;
+  run: Parameters<typeof handle>[5];
+  consume: (email: string, step: number) => Promise<boolean>;
+};
+export function makeApp(opts: Options) {
+  const app = express();
+  app.set("trust proxy", 1);
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          "script-src": ["'self'", "'unsafe-inline'"],
+          "frame-ancestors": ["'none'"],
+        },
+      },
+    }),
+  );
+  app.get("/healthz", (_, res) => res.send("OK"));
+  const sessions = new Map<string, { email: string; until: number }>();
+  const sweep = () => {
+    for (const [key, s] of sessions)
+      if (s.until <= Date.now()) sessions.delete(key);
+  };
+  app.use(
+    "/api",
+    (req, res, next) => {
+      res.set("Cache-Control", "no-store");
+      if (req.get("origin") !== opts.origin || req.method !== "POST") {
+        res.sendStatus(403);
+        return;
+      }
+      sweep();
+      next();
+    },
+    express.json({ limit: "4kb", inflate: false }),
+    rateLimit({ windowMs: 60000, limit: 120 }),
+  );
+  app.post(
+    "/api/login",
+    rateLimit({ windowMs: 600000, limit: 10 }),
+    async (req, res) => {
+      const user = await authenticate(opts.accounts, req.body);
+      if (!user || !(await opts.consume(user.email, user.step))) {
+        res.status(403).json({ error: "forbidden" });
+        return;
+      }
+      const token = randomBytes(32).toString("hex");
+      sessions.set(token, { email: user.email, until: Date.now() + 900000 });
+      res.json({ token });
+    },
+  );
+  app.post("/api/logout", (req, res) => {
+    sessions.delete(req.get("authorization")?.slice(7) ?? "");
+    res.sendStatus(204);
+  });
+  app.post("/api/portal", async (req, res) => {
+    const auth = req.get("authorization");
+    const session = auth?.startsWith("Bearer ")
+      ? sessions.get(auth.slice(7))
+      : undefined;
+    if (auth && !session) {
+      res.json({ error: "forbidden" });
+      return;
+    }
+    if (session) session.until = Date.now() + 900000;
+    const result = await handle(
+      req.body,
+      session?.email ?? null,
+      req.ip ?? "unknown",
+      opts.secret,
+      opts.upi,
+      opts.run,
+    );
+    res.json(result);
+  });
+  app.use(express.static("dist", { dotfiles: "deny" }));
+  const fail: express.ErrorRequestHandler = (_err, _req, res, _next) => {
+    res.status(400).json({ error: "invalid" });
+  };
+  app.use(fail);
+  return app;
+}

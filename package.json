@@ -10,7 +10,9 @@
     "dev": "tsx server.ts",
     "build": "astro build",
     "check": "tsc --noEmit",
-    "preview": "tsx server.ts --preview"
+    "preview": "tsx server.ts --preview",
+    "start": "tsx backend/start.ts",
+    "staff": "tsx backend/provision.ts"
   },
   "repository": {
     "type": "git",
@@ -28,12 +30,17 @@
     "@electric-sql/pglite": "^0.6.4",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/noto-sans-devanagari": "^6.0.0",
-    "@supabase/supabase-js": "^2.121.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "astro": "^5.18.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "lucide-react": "^1.97.0",
+    "otpauth": "^9.6.0",
+    "postgres": "^4.4.0",
     "prettier": "^3.10.3",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.18",
@@ -41,6 +48,8 @@
   },
   "private": true,
   "devDependencies": {
-    "@types/node": "^22.20.8"
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.6"
   }
 }

@@ -95,7 +95,6 @@ export default function App({ english = false }: { english?: boolean }) {
     [dark, D] = useState(false),
     [menu, M] = useState(false),
     [signed, A] = useState(false),
-    [factor, K] = useState({ id: "", qr: "" }),
     [error, E] = useState(""),
     [rates, R] = useState<Rate[]>([]),
     [guides, H] = useState<any[]>([]),
@@ -116,7 +115,7 @@ export default function App({ english = false }: { english?: boolean }) {
   };
   const logout = () => {
     endSession();
-    K({ id: "", qr: "" });
+
     A(false);
     go("home");
   };
@@ -559,7 +558,7 @@ export default function App({ english = false }: { english?: boolean }) {
                         <button
                           className="primary"
                           onClick={async () => {
-                            await verify("", "");
+                            await verify();
                             A(true);
                           }}
                         >
@@ -568,23 +567,20 @@ export default function App({ english = false }: { english?: boolean }) {
                       </>
                     ) : (
                       <form
-                        key={factor.id}
                         onSubmit={async (e) => {
                           e.preventDefault();
                           B(true);
                           E("");
-                          const v = new FormData(e.currentTarget);
+                          const form = e.currentTarget;
+                          const v = new FormData(form);
                           try {
-                            if (factor.id) {
-                              await verify(factor.id, String(v.get("code")));
-                              A(true);
-                            } else
-                              K(
-                                await login(
-                                  String(v.get("email")),
-                                  String(v.get("password")),
-                                ),
-                              );
+                            await login(
+                              String(v.get("email")),
+                              String(v.get("password")),
+                              String(v.get("code")),
+                            );
+                            form.reset();
+                            A(true);
                           } catch {
                             E(
                               t(
@@ -597,37 +593,24 @@ export default function App({ english = false }: { english?: boolean }) {
                           }
                         }}
                       >
-                        {factor.id ? (
-                          <>
-                            {factor.qr && (
-                              <img
-                                width="190"
-                                src={factor.qr}
-                                alt="Authenticator QR"
-                              />
-                            )}
-                            <label>
-                              {t("ऑथेंटिकेटर कोड", "Authenticator code")}
-                              <input
-                                required
-                                name="code"
-                                inputMode="numeric"
-                                pattern="[0-9]{6}"
-                              />
-                            </label>
-                          </>
-                        ) : (
-                          <>
-                            <label>
-                              {t("ईमेल", "Email")}
-                              <input required name="email" type="email" />
-                            </label>
-                            <label>
-                              {t("पासवर्ड", "Password")}
-                              <input required name="password" type="password" />
-                            </label>
-                          </>
-                        )}
+                        <label>
+                          {t("ईमेल", "Email")}
+                          <input required name="email" type="email" />
+                        </label>
+                        <label>
+                          {t("पासवर्ड", "Password")}
+                          <input required name="password" type="password" />
+                        </label>
+                        <label>
+                          {t("ऑथेंटिकेटर कोड", "Authenticator code")}
+                          <input
+                            required
+                            name="code"
+                            autoComplete="one-time-code"
+                            inputMode="numeric"
+                            pattern="[0-9]{6}"
+                          />
+                        </label>
                         <button className="primary" disabled={busy}>
                           {t("आगे बढ़ें", "Continue")}
                         </button>

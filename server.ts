@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, mkdirSync, existsSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { handle } from "./supabase/functions/portal/core.ts";
+import { handle } from "./backend/core.ts";
 import { createServer } from "node:http";
 import { dev, preview } from "astro";
 const dir = ".local-pilot";
@@ -13,7 +13,7 @@ if (!existsSync(dir + "/key"))
 const secret = readFileSync(dir + "/key", "utf8");
 const db = new PGlite(dir + "/pg");
 {
-  await db.exec(readFileSync("supabase/migrations/001_portal.sql", "utf8"));
+  await db.exec(readFileSync("backend/schema.sql", "utf8"));
   await db.exec(
     "insert into centre.members values('owner@example.invalid','owner') on conflict do nothing",
   );

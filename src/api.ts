@@ -6,52 +6,32 @@ export const centre = {
   upi: env.PUBLIC_UPI || "",
   payee: env.PUBLIC_PAYEE || "",
 };
-const url = env.PUBLIC_SUPABASE_URL;
 export const local = () =>
-  !url &&
-  typeof window !== "undefined" &&
-  location.origin === "http://127.0.0.1:4321";
+  typeof window !== "undefined" && location.origin === "http://127.0.0.1:4321";
 type T = (h: string, e: string) => string;
-let client: any = null;
-let staff = false;
-export async function login(email: string, password: string) {
-  const { createClient } = await import("@supabase/supabase-js");
-  client = createClient(url, env.PUBLIC_SUPABASE_ANON_KEY, {
-    auth: { persistSession: false, detectSessionInUrl: false },
+let token = "";
+export async function login(email: string, password: string, code: string) {
+  const res = await fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, code }),
+    cache: "no-store",
   });
-  const { data, error } = await client.auth.signInWithPassword({
-    email,
-    password,
-  });
-  if (error) throw error;
-  const existing = data.user.factors?.find(
-    (f: any) => f.status === "verified" && f.factor_type === "totp",
-  );
-  if (existing) return { id: existing.id, qr: "" };
-  for (const f of data.user.factors ?? [])
-    if (f.status === "unverified")
-      await client.auth.mfa.unenroll({ factorId: f.id });
-  const result = await client.auth.mfa.enroll({
-    factorType: "totp",
-    friendlyName: "Shreeji",
-  });
-  if (result.error) throw result.error;
-  return { id: result.data.id, qr: result.data.totp.qr_code };
+  const data = await res.json();
+  if (!res.ok || !data.token) throw Error();
+  token = data.token;
 }
-export async function verify(factorId: string, code: string) {
-  if (!local()) {
-    const { error } = await client.auth.mfa.challengeAndVerify({
-      factorId,
-      code,
-    });
-    if (error) throw error;
-  }
-  staff = true;
+export async function verify() {
+  if (local()) token = "local";
 }
 export function endSession() {
-  staff = false;
-  void client?.auth.signOut({ scope: "local" });
-  client = null;
+  if (token && !local())
+    void fetch("/api/logout", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      keepalive: true,
+    }).catch(() => {});
+  token = "";
 }
 export async function request(t: T, action: string, payload: any = {}) {
   const errors: Record<string, string> = {
@@ -88,32 +68,20 @@ export async function request(t: T, action: string, payload: any = {}) {
       "Online requests are unavailable. Please contact the centre.",
     ),
   };
-  if (!url && !local()) throw Error(errors.offline);
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (url) {
-    headers.apikey = env.PUBLIC_SUPABASE_ANON_KEY;
-    headers["x-region"] = "ap-south-1";
-  }
-  if (staff)
-    headers.Authorization =
-      "Bearer " +
-      (local()
-        ? "local"
-        : (await client.auth.getSession()).data.session?.access_token);
+  if (token) headers.Authorization = "Bearer " + token;
   let result;
   try {
-    const res = await fetch(
-      local() ? "http://127.0.0.1:4322" : url + "/functions/v1/portal",
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ action, payload }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(15000),
-      },
-    );
+    const res = await fetch(local() ? "http://127.0.0.1:4322" : "/api/portal", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action, payload }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
     result = await res.json();
     if (!res.ok) throw Error();
   } catch {
