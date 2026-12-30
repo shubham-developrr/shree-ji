@@ -35,6 +35,10 @@ export function endSession() {
 }
 export async function request(t: T, action: string, payload: any = {}) {
   const errors: Record<string, string> = {
+    conflict: t(
+      "किसी अन्य व्यक्ति ने इसे बदल दिया है। रीफ़्रेश करके फिर संपादित करें।",
+      "This item was edited elsewhere. Refresh and edit the latest version.",
+    ),
     paused: t(
       "इस सेवा के अनुरोध अभी बंद हैं।",
       "New requests for this service are paused.",

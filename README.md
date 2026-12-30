@@ -35,7 +35,22 @@ Use a dedicated [Neon Free](https://neon.com/pricing) project in AWS Singapore a
    - `TRACKING_SECRET` holds a permanent random secret of at least 32 bytes. Keep an encrypted backup. Changing it invalidates tracking codes.
    - `SITE_ORIGIN` defaults to Render's external URL. Override it only for a custom HTTPS origin without a trailing slash.
    - Leave `ENABLE_UPI=false` until merchant verification is complete. Set `PUBLIC_UPI` and `PUBLIC_PAYEE` only after approval.
-4. Replace `PUBLIC_ADDRESS`, `PUBLIC_HOURS` and `PUBLIC_PHONE` before launch. Rebuild after any public setting changes. Test the public homepage, request, tracking and staff login with fictional data before distributing the URL.
+4. Sign in as the owner, open Settings → Centre and publish the name, address, hours and phone. Public environment variables for these fields only supply initial defaults. Test the public homepage, request, tracking and staff login with fictional data before distributing the URL.
+
+## Edit the website
+
+Open **कर्मचारी कक्ष → सेटिंग्स** as the owner. Changes to these settings are stored in Neon. Visitors receive the published version on navigation, tab focus or reload. No rebuild is needed. Confirm each edit before switching sections. Unsaved previews are local to the form.
+
+| Section | Changes |
+| --- | --- |
+| केंद्र / Centre | Display name, public phone, address and opening days and hours. The second language falls back to the first for address and hours. |
+| सेवाएँ / Services | Edit Hindi and English text, checklists, categories, search aliases, official links and visibility. Add up to 50 guidance entries. Hiding a listing blocks intake and keeps case history. Only the four supported workflows accept applications. |
+| मुखपृष्ठ / Homepage | Choose and order up to six visible shortcuts. |
+| बैनर / Banners | Enable up to three visitor-selectable banners. Use approved JPG, PNG or WebP artwork under 8 MB. Check the 3:1 crop. Visitors can use numbered controls. Restore the original for the Kashi artwork. |
+| शुल्क / Fees | Set an approved whole-rupee fee and its last valid date. Existing requests retain their original amounts. Guidance entries display fees without collecting them online. |
+| सेवा सूचना / Service notices | Publish temporary bilingual notices or pause an intake workflow. |
+
+The backend stores only compressed public banner images and plain text settings. Do not upload personal documents. Merchant account settings and staff authentication secrets remain outside the editor.
 
 ## Operating checklist
 

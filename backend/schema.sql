@@ -1,6 +1,7 @@
 -- Only the trusted server can invoke this transaction boundary.
 create schema if not exists centre;
 revoke all on schema centre from public;
+create table if not exists centre.website(key text primary key, version integer not null, value jsonb not null, picture text);
 create table if not exists centre.members(email text primary key, role text not null check(role in ('owner','operator','cashier','disabled')));
 create table if not exists centre.cases(ref text primary key, request_id uuid unique not null, verifier text not null, item jsonb not null, rotated boolean default false);
 create table if not exists centre.rates(service text primary key, amount integer not null check(amount between 0 and 100000), until date not null);
@@ -15,6 +16,7 @@ create index if not exists audit_ref on centre.audit(ref);
 create or replace function public.centre_action(a text,p jsonb,actor_id text,client_id text)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,centre as $$
 declare
+ site jsonb; setting text:=p->>'key'; rev integer;
  who text:=lower(actor_id); rights text; r text:=p->>'ref'; s text:=p->>'service';
  d date:=(now() at time zone 'Asia/Kolkata')::date;
  fee int:=0; c jsonb; outbox jsonb; price_list jsonb; v text; n int; slot text:=coalesce(p->>'slot','');
@@ -22,19 +24,39 @@ declare
  amt_cash int; amt_upi int; locked boolean; changed boolean; oldprice jsonb;
 begin
  select role into rights from members where email=who and role <> 'disabled';
+ if a='picture' then
+   return coalesce((select jsonb_build_object('picture',picture) from website where key=setting and key in ('banner1','banner2','banner3') and (rights='owner' or value->>'enabled'='true')), '{}');
+ end if;
+ if a in ('config','desk') then
+   select coalesce(jsonb_object_agg(key,case
+      when key like 'banner%' then value||jsonb_build_object('image',picture is not null)
+      when value->>'hidden'='true' and rights is null then jsonb_build_object('id',value->>'id','hidden',true)
+      else value end),'{}')||jsonb_build_object('versions',coalesce(jsonb_object_agg(key,version),'{}')) into site
+   from website where rights='owner' or key not like 'banner%' or value->>'enabled'='true' or key='banner1';
+   if rights is distinct from 'owner' and site->'banner1'->>'enabled'='false' then site:=jsonb_set(site,'{banner1}','{"enabled":false}');end if;
+ end if;
  if a='config' then
  select coalesce(jsonb_agg(to_jsonb(z)),'[]') into price_list from rates z where until>=d;
- return jsonb_build_object('rates',price_list,'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g where expires>=d or paused),'[]'));
+ return jsonb_build_object('site',site,'rates',price_list,'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g where expires>=d or paused),'[]'));
  end if;
  if a in ('create','track','report','ticket') then
    delete from limits where expires<now();
    insert into limits values(client_id||a,now()+interval '10 minutes',1)
     on conflict(k) do update set hits=limits.hits+1 returning hits into n;
    if n>(case when a='create' then 20 else 60 end) and rights is null then return '{"error":"limit"}';end if;
- elsif rights is null or (a in ('rate','member','guide','refund','clear') and rights<>'owner') then return '{"error":"forbidden"}';
+ elsif rights is null or (a in ('publish','rate','member','guide','refund','clear') and rights<>'owner') then return '{"error":"forbidden"}';
  end if;
- if a in ('create','verify','refund','close','rate','desk') then
+ if a in ('create','verify','refund','close','rate','desk','publish') then
    perform pg_advisory_xact_lock(414560);
+ end if;
+ if a='publish' then
+    if setting is null or setting !~ '^(profile|home|banner[123]|service_[a-z0-9]{1,24})$' or jsonb_typeof(p->'value') is distinct from 'object' then return '{"error":"invalid"}';end if;
+    select version into rev from website where key=setting;
+    if (p->>'version')::int is distinct from coalesce(rev,0) then return '{"error":"conflict"}';end if;
+    insert into website as w(key,version,value,picture) values(setting,1,p->'value',nullif(p->>'picture','reset'))
+      on conflict(key) do update set version=w.version+1,value=excluded.value,picture=case when p ? 'picture' then excluded.picture else w.picture end;
+    insert into audit(actor,action,detail) values(who,a,jsonb_build_object('key',setting,'version',coalesce(rev,0)+1));
+    return '{}';
  end if;
  if a='create' then
    if s is null or s not in ('income','caste','domicile','pan') or (p->>'consent') is distinct from 'true'
@@ -46,7 +68,7 @@ begin
      if changed then return '{"error":"invalid"}';end if;
      return jsonb_build_object('ref',c->>'ref','amount',c->'amount','slot',c->>'slot');
    end if;
-   if exists(select from guidance where service=s and paused) then return '{"error":"paused"}';end if;
+   if exists(select from website where key='service_'||s and value->>'hidden'='true') or exists(select from guidance where service=s and paused) then return '{"error":"paused"}';end if;
    if slot<>'' then
     if slot !~ '^\d{4}-\d{2}-\d{2}/(10|12|14|16)$' or left(slot,10)::date not between d+1 and d+14 or extract(dow from left(slot,10)::date)=0 then return '{"error":"slot"}';end if;
     if (select count(*) from cases where item->>'slot'=slot and item->>'stage'<>'cancelled')>=4 then return '{"error":"slot"}';end if;
@@ -80,21 +102,21 @@ begin
  into amt_cash,amt_upi from ledger where day=d;
  locked:=exists(select from shifts where day=d);
  if a='desk' then
-   return jsonb_build_object('email',who,'role',rights,'today',jsonb_build_object('cash',amt_cash,'upi',amt_upi),'closed',locked,
+   return jsonb_build_object('site',site,'email',who,'role',rights,'today',jsonb_build_object('cash',amt_cash,'upi',amt_upi),'closed',locked,
    'cases',coalesce((select jsonb_agg((case when rights='cashier' then b.item-'area'-'variant' else b.item end)||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('at',at,'action',action,'actor',actor) order by id) from audit where ref=b.ref),'[]')) order by b.item->>'created' desc) from cases b where rights<>'operator' or b.item->>'assigned' in ('',who)),'[]'),
    'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g),'[]'), 'staff',coalesce((select jsonb_agg(to_jsonb(m)) from members m where rights='owner' or email=who),'[]'),
    'rates',coalesce((select jsonb_agg(to_jsonb(rt)) from rates rt),'[]'),
    'tickets',coalesce((select jsonb_agg(to_jsonb(t)) from tickets t join cases b using(ref) where rights='owner' or (rights='operator' and b.item->>'assigned'=who)),'[]'));
  end if;
  if a='guide' and rights='owner' then
-  if s !~ '^[a-z]{2,20}$' or char_length(p->>'hi')>400 or char_length(p->>'en')>400 or (p->>'expires')::date<d then return '{"error":"invalid"}'; end if;
+  if s !~ '^[a-z0-9]{2,20}$' or char_length(p->>'hi')>400 or char_length(p->>'en')>400 or (p->>'expires')::date<d then return '{"error":"invalid"}'; end if;
   insert into guidance values(s,p->>'hi',p->>'en',(p->>'expires')::date,(p->>'paused')::boolean) on conflict(service) do update set hi=excluded.hi,en=excluded.en,expires=excluded.expires,paused=excluded.paused;
  elsif a='member' and rights='owner' then
    if p->>'role' not in ('operator','cashier','disabled') or p->>'email' !~ '^[^@ ]+@[^@ ]+[.][^@ ]+$' then return '{"error":"invalid"}';end if;
    insert into members values(lower(p->>'email'),p->>'role') on conflict(email) do update set role=excluded.role where members.role<>'owner';
    if not found then return '{"error":"forbidden"}';end if;
  elsif a='rate' and rights='owner' then
-   if s not in ('pan','income','domicile','caste') or (p->>'until')::date<d then return '{"error":"invalid"}';end if;
+   if s is null or s !~ '^[a-z0-9]{2,20}$' or (p->>'until')::date<d then return '{"error":"invalid"}';end if;
    insert into rates values(s,(p->>'amount')::integer,(p->>'until')::date) on conflict(service) do update set amount=excluded.amount,until=excluded.until;
  elsif a='close' and rights in ('owner','cashier') then
    if locked or amt_cash is distinct from (p->>'cash')::int or amt_upi is distinct from (p->>'upi')::int then return '{"error":"balance"}';end if;

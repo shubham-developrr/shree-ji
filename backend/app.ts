@@ -42,8 +42,15 @@ export function makeApp(opts: Options) {
       sweep();
       next();
     },
-    express.json({ limit: "4kb", inflate: false }),
+
     rateLimit({ windowMs: 60000, limit: 120 }),
+    (req, res, next) => {
+      const key = req.get("authorization")?.slice(7);
+      return express.json({
+        limit: key && sessions.has(key) ? "1150kb" : "4kb",
+        inflate: false,
+      })(req, res, next);
+    },
   );
   app.post(
     "/api/login",

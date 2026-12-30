@@ -45,8 +45,23 @@ import {
   Languages,
   ClipboardList,
 } from "lucide-react";
-import { services } from "./catalog";
-import { request, centre, local, login, verify, endSession } from "./api";
+import { services as originals } from "./catalog";
+import {
+  type Site,
+  catalog,
+  slides,
+  featured,
+  defaultName,
+  groups,
+} from "./site";
+import {
+  request,
+  centre as defaults,
+  local,
+  login,
+  verify,
+  endSession,
+} from "./api";
 const Staff = lazy(() => import("./Staff")),
   Request = lazy(() => import("./Request")),
   Tracking = lazy(() => import("./Tracking"));
@@ -80,17 +95,11 @@ const icons = [
   Bus,
   Plane,
 ];
-const groups = [
-  ["प्रमाण पत्र", "Certificates"],
-  ["पहचान और सरकारी सेवाएँ", "ID and government"],
-  ["सरकारी योजनाएँ", "Schemes"],
-  ["बैंकिंग और बीमा", "Banking and insurance"],
-  ["बिल और रिचार्ज", "Bills and recharge"],
-  ["यात्रा", "Travel"],
-];
-const missing = !centre.phone || !centre.address || !centre.hours;
 type Rate = { service: string; amount: number; until: string };
 export default function App({ english = false }: { english?: boolean }) {
+  const [site, setSite] = useState<Site>({}),
+    [index, chooseSlide] = useState(0),
+    [art, setArt] = useState("");
   const [en, L] = useState(english),
     [page, P] = useState("home"),
     [group, G] = useState(-1),
@@ -110,6 +119,42 @@ export default function App({ english = false }: { english?: boolean }) {
     [en],
   );
   const api = useCallback((a: string, p?: any) => request(t, a, p), [t]);
+  const profile = site.profile;
+  const name = t(...(profile?.name ?? defaultName));
+  const centre = {
+    ...defaults,
+    name,
+    ...(profile && {
+      phone: profile.phone,
+      address:
+        t(...profile.address) || profile.address[0] || profile.address[1],
+      hours: t(...profile.hours) || profile.hours[0] || profile.hours[1],
+    }),
+  };
+  const missing = !centre.phone || !centre.address || !centre.hours;
+  const services = catalog(site).filter((s) => !s.hidden);
+  const popular = (site.home?.ids ?? featured).filter((id) =>
+    services.some((s) => s.id === id),
+  );
+  const banners = slides(site);
+  const { slot, banner } = banners[index] ?? banners[0];
+  const rev = site.versions?.["banner" + slot];
+  useEffect(() => {
+    let current = true;
+    setArt("");
+    if (banner.image && page === "home")
+      api("picture", { key: "banner" + slot })
+        .then((x) => {
+          if (current && x.picture) setArt(x.picture);
+        })
+        .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [slot, rev, page, banner.image, api]);
+  useEffect(() => {
+    document.title = name + " | " + t("जन सेवा केंद्र", "Jan Seva Kendra");
+  }, [name, t]);
   const go = (s: string) => {
     if (s === "services") {
       Q("");
@@ -148,17 +193,22 @@ export default function App({ english = false }: { english?: boolean }) {
   }, [large, dark, en]);
   useEffect(() => {
     let alive = true;
-    api("config")
-      .then((x) => {
-        if (alive) {
-          R(x.rates);
-          H(x.guidance || []);
-          O(false);
-        }
-      })
-      .catch(() => alive && O(true));
+    const refresh = () =>
+      api("config")
+        .then((x) => {
+          if (alive) {
+            setSite(x.site || {});
+            R(x.rates);
+            H(x.guidance || []);
+            O(false);
+          }
+        })
+        .catch(() => alive && O(true));
+    refresh();
+    window.addEventListener("focus", refresh);
     return () => {
       alive = false;
+      window.removeEventListener("focus", refresh);
     };
   }, [api, page]);
   useEffect(() => {
@@ -233,43 +283,45 @@ export default function App({ english = false }: { english?: boolean }) {
   );
   const cards = (ids: string[], counter = false) => (
     <div className="grid">
-      {ids.map((id) => {
-        const i = services.findIndex((s) => s.id === id),
-          s = services[i],
-          Icon = icons[i] || Files;
-        return (
-          <a
-            className="tile"
-            key={id}
-            href={"#" + (counter ? "walk-" : "") + id}
-          >
-            <span>
-              <Icon />
-            </span>
-            <div>
-              <strong>{t(s.hi, s.en)}</strong>
-              <small>
-                {counter
-                  ? t("अनुरोध बनाएँ", "New request")
-                  : id === "pan"
-                    ? t("नया पैन या सुधार", "New or correction")
-                    : i < 4
-                      ? t("शुल्क और दस्तावेज़", "Fees and documents")
-                      : t("जानकारी देखें", "View guidance")}
-              </small>
-            </div>
-            <ChevronRight />
-          </a>
-        );
-      })}
+      {ids
+        .filter((id) => services.some((s) => s.id === id))
+        .map((id) => {
+          const i = originals.findIndex((s) => s.id === id),
+            s = services.find((item) => item.id === id)!,
+            Icon = icons[i] || Files;
+          return (
+            <a
+              className="tile"
+              key={id}
+              href={"#" + (counter ? "walk-" : "") + id}
+            >
+              <span>
+                <Icon />
+              </span>
+              <div>
+                <strong>{t(s.hi, s.en)}</strong>
+                <small>
+                  {counter
+                    ? t("अनुरोध बनाएँ", "New request")
+                    : id === "pan"
+                      ? t("नया पैन या सुधार", "New or correction")
+                      : i >= 0 && i < 4
+                        ? t("शुल्क और दस्तावेज़", "Fees and documents")
+                        : t("जानकारी देखें", "View guidance")}
+                </small>
+              </div>
+              <ChevronRight />
+            </a>
+          );
+        })}
     </div>
   );
   const reminder = missing && (
     <p className="warning">
       <Info />
       {t(
-        "प्रकाशन से पहले केंद्र का पता, समय और फ़ोन नंबर भरें।",
-        "Before publishing, replace the centre address, hours and phone placeholders.",
+        "केंद्र का पता, समय और फ़ोन नंबर पूरा करें।",
+        "Complete the centre address, opening hours and phone number.",
       )}
     </p>
   );
@@ -364,9 +416,7 @@ export default function App({ english = false }: { english?: boolean }) {
             <img src="/mark.svg" alt="" width="64" />
             <div>
               <b>{t("जन सेवा केंद्र", "Jan Seva Kendra")}</b>
-              <span>
-                {t("श्रीजी इंटरनेट, वाराणसी", "Shreeji Internet, Varanasi")}
-              </span>
+              <span>{name}</span>
             </div>
           </a>
           {signed && page === "staff" ? (
@@ -429,15 +479,18 @@ export default function App({ english = false }: { english?: boolean }) {
           </div>
         )}
         {home && (
-          <div className="hero">
+          <div
+            className="hero"
+            style={
+              art
+                ? ({ "--banner": "url(" + art + ")" } as React.CSSProperties)
+                : undefined
+            }
+          >
             <div className="wrap heroInside">
               <div className="searchBox">
-                <div className="intro">
-                  {t("नागरिक सेवा पोर्टल", "Citizen services portal")}
-                </div>
-                <h1>
-                  {t("आपको कौन सी सेवा चाहिए?", "Which service do you need?")}
-                </h1>
+                <div className="intro">{t(...banner.label)}</div>
+                <h1>{t(...banner.title)}</h1>
                 {search}
                 {q.trim() ? (
                   <div className="suggest">
@@ -459,6 +512,20 @@ export default function App({ english = false }: { english?: boolean }) {
                 )}
               </div>
             </div>
+            {banners.length > 1 && (
+              <div className="slideTabs">
+                {banners.map((item, i) => (
+                  <button
+                    key={item.slot}
+                    aria-label={t(...item.banner.title)}
+                    aria-pressed={item.slot === slot}
+                    onClick={() => chooseSlide(i)}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         <div className={home ? "wrap content home" : "wrap content"}>
@@ -468,19 +535,20 @@ export default function App({ english = false }: { english?: boolean }) {
             {home ? (
               <>
                 <div className="sectionTitle">
-                  <h2>{t("लोकप्रिय सेवाएँ", "Popular services")}</h2>
+                  <h2>
+                    {popular.length
+                      ? t("लोकप्रिय सेवाएँ", "Popular services")
+                      : t("सेवा सूची", "Service directory")}
+                  </h2>
                   <button onClick={() => go("services")}>
-                    {t("सभी सेवाएँ (28)", "All 28 services")} <ArrowRight />
+                    {t(
+                      "सभी सेवाएँ (" + services.length + ")",
+                      "All " + services.length + " services",
+                    )}{" "}
+                    <ArrowRight />
                   </button>
                 </div>
-                {cards([
-                  "income",
-                  "caste",
-                  "domicile",
-                  "pan",
-                  "birth",
-                  "voter",
-                ])}
+                {cards(popular)}
                 <div className="warning">
                   <ShieldCheck />
                   <strong>{t("सुरक्षा संदेश", "Stay safe")}</strong>
@@ -546,6 +614,11 @@ export default function App({ english = false }: { english?: boolean }) {
                   rate={rates.find((r) => r.service === service.id)}
                 />
               </>
+            ) : catalog(site).some((x) => x.hidden && x.id === page) ? (
+              <section className="sheet">
+                <h1>{t("यह सेवा उपलब्ध नहीं है", "Service unavailable")}</h1>
+                <a href="#services">{t("सभी सेवाएँ", "All services")}</a>
+              </section>
             ) : page === "track" ? (
               <Tracking {...{ api, t }} />
             ) : page === "walkin" && signed ? (
@@ -557,7 +630,7 @@ export default function App({ english = false }: { english?: boolean }) {
               <>
                 {signed ? (
                   <Staff
-                    {...{ api, t, logout, reminder }}
+                    {...{ api, t, logout, reminder, setSite }}
                     walkin={() => go("walkin")}
                   />
                 ) : (
@@ -687,7 +760,6 @@ export default function App({ english = false }: { english?: boolean }) {
                     t("[फ़ोन नंबर जोड़ें]", "[Add phone number]")
                   )}
                 </p>
-                {reminder}
               </section>
             ) : (
               <section className="sheet">
@@ -740,15 +812,12 @@ export default function App({ english = false }: { english?: boolean }) {
       <footer>
         <div className="wrap">
           <strong>
-            {t(
-              "श्रीजी इंटरनेट • जन सेवा केंद्र, वाराणसी",
-              "Shreeji Internet • Jan Seva Kendra, Varanasi",
-            )}
+            {name} · {t("जन सेवा केंद्र", "Jan Seva Kendra")}
           </strong>
           <p>
             {t(
-              "यह पोर्टल श्रीजी इंटरनेट चलाता है। आवेदन पर अंतिम निर्णय संबंधित विभाग लेता है।",
-              "Operated by Shreeji Internet. Decisions rest with the relevant department.",
+              "आवेदन पर अंतिम निर्णय संबंधित विभाग लेता है।",
+              "Decisions rest with the relevant department.",
             )}
           </p>
           <a href="#help">

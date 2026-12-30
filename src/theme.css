@@ -620,7 +620,7 @@ nav a {
   position: absolute;
   inset: 0 0 0 max(25%, calc(50% - 380px));
   z-index: -1;
-  background: url("/kashi.webp") right center / cover no-repeat;
+  background: var(--banner, url("/kashi.webp")) right center / cover no-repeat;
   mask-image: linear-gradient(to right, transparent 0%, #0002 17%, #000 42%);
 }
 .night .hero:before {
@@ -958,4 +958,38 @@ footer {
     vertical-align: middle;
     margin-right: 0.3rem;
   }
+}
+
+.slideTabs {
+  position: absolute;
+  right: 5%;
+  bottom: 12px;
+  display: flex;
+  gap: 5px;
+}
+.slideTabs button {
+  width: 36px;
+  height: 36px;
+  background: #fff;
+  color: #12335b;
+  border: 1px solid #12335b;
+  border-radius: 50%;
+  font-weight: bold;
+}
+.slideTabs button[aria-pressed="true"] {
+  background: #12335b;
+  color: white;
+  border-color: white;
+}
+.hero h1,
+.brand span,
+.sheet,
+.intro {
+  overflow-wrap: anywhere;
+}
+.brand a:first-child {
+  min-width: 0;
+}
+.brand a:last-child {
+  flex-shrink: 0;
 }

@@ -34,7 +34,8 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { services } from "./catalog";
+import { catalog, type Site, defaultName } from "./site";
+import { ProfileEditor, Listings, Banners, Shortcuts } from "./Website";
 import "./staff.css";
 
 type Translate = (hi: string, en: string) => string;
@@ -73,6 +74,7 @@ type Case = {
 type Member = { email: string; role: StaffRole };
 type Rate = { service: string; amount: number; until: string };
 type Desk = {
+  site: Site;
   guidance: {
     service: string;
     hi: string;
@@ -91,6 +93,7 @@ type Desk = {
 };
 type Request = {
   action:
+    | "publish"
     | "guide"
     | "stage"
     | "assign"
@@ -102,7 +105,7 @@ type Request = {
     | "rate"
     | "member"
     | "close";
-  payload: Record<string, string | number>;
+  payload: Record<string, any>;
   title: string;
   message: string;
   danger?: boolean;
@@ -115,7 +118,17 @@ type Workspace = {
   today: string;
 };
 type Section =
-  "payments" | "guides" | "queue" | "tickets" | "reports" | "members" | "rates";
+  | "profile"
+  | "listings"
+  | "banners"
+  | "shortcuts"
+  | "payments"
+  | "guides"
+  | "queue"
+  | "tickets"
+  | "reports"
+  | "members"
+  | "rates";
 type Filter =
   | "all"
   | "outstanding"
@@ -203,18 +216,19 @@ function describeEvent(action: string, t: Translate) {
     ? t(...events[key])
     : action.replaceAll("_", " ");
 }
-function serviceName(id: string, t: Translate) {
+function serviceName(id: string, t: Translate, site: Site) {
+  const services = catalog(site);
   const s = services.find((item) => item.id === id);
   return s ? t(s.hi, s.en) : id;
 }
-function caseName(c: Case, t: Translate) {
+function caseName(c: Case, t: Translate, site: Site) {
   const variant =
     c.variant === "correction"
       ? t("सुधार", "Correction")
       : c.variant === "new"
         ? t("नया", "New")
         : "";
-  return serviceName(c.service, t) + (variant ? " · " + variant : "");
+  return serviceName(c.service, t, site) + (variant ? " · " + variant : "");
 }
 function methodName(method: Method | null, t: Translate) {
   return method === "cash" ? t("नकद", "Cash") : method === "upi" ? "UPI" : "—";
@@ -292,7 +306,9 @@ export default function Staff({
   logout,
   walkin,
   reminder,
+  setSite,
 }: {
+  setSite: (v: Site) => void;
   reminder: ReactNode;
   api: (action: string, payload?: any) => Promise<any>;
   t: Translate;
@@ -349,11 +365,15 @@ export default function Staff({
       }
       const next: Desk = await api("desk");
       setData(next);
+      setSite(next.site ?? {});
       setUpdated(new Date().toISOString());
       if (saved)
         setNotice({
           error: false,
-          message: t("बदलाव सहेजे गए।", "Changes saved."),
+          message:
+            change?.action === "publish"
+              ? t("वेबसाइट पर प्रकाशित हो गया।", "Published to the website.")
+              : t("बदलाव सहेजे गए।", "Changes saved."),
         });
     } catch (error) {
       if (!change || saved) setData(null);
@@ -404,7 +424,30 @@ export default function Staff({
     };
     const owner = d.role === "owner";
     const handlesCases = d.role !== "cashier";
-    const settings = ["members", "guides", "rates"].includes(page.section);
+    const edit = {
+      site: d.site,
+      t,
+      api,
+      publish: (payload: { key: string }, title: string) =>
+        ask({
+          action: "publish",
+          payload: { ...payload, version: d.site.versions?.[payload.key] ?? 0 },
+          title,
+          message: t(
+            "ये बदलाव सीधे वेबसाइट पर दिखेंगे। प्रकाशित करें?",
+            "Visitors will see these changes immediately. Publish now?",
+          ),
+        }),
+    };
+    const settings = [
+      "members",
+      "profile",
+      "listings",
+      "banners",
+      "shortcuts",
+      "guides",
+      "rates",
+    ].includes(page.section);
     const outstanding = d.cases.filter(
       (c) =>
         c.stage !== "cancelled" &&
@@ -508,7 +551,7 @@ export default function Staff({
               <button
                 type="button"
                 aria-current={settings ? "page" : undefined}
-                onClick={() => go("rates")}
+                onClick={() => go("profile")}
               >
                 <Settings />
                 {t("सेटिंग्स", "Settings")}
@@ -529,12 +572,26 @@ export default function Staff({
           </div>
           {settings && owner && (
             <>
-              <div className="desk-actions desk-settings">
+              <div className="desk-actions desk-settings siteMenu">
+                {nav("profile", <MapPin />, t("केंद्र", "Centre"))}
+                {nav("listings", <ClipboardList />, t("सेवाएँ", "Services"))}
+                {nav("shortcuts", <Plus />, t("मुखपृष्ठ", "Homepage"))}
+                {nav("banners", <FileText />, t("बैनर", "Banners"))}
                 {nav("rates", <Tags />, t("शुल्क", "Fees"))}
                 {nav("guides", <BookOpen />, t("सेवा सूचना", "Service notices"))}
                 {nav("members", <UsersRound />, t("टीम", "Team"))}
               </div>
-              {reminder}
+              {page.section === "profile" && (
+                <>
+                  {reminder}
+                  <ProfileEditor key={d.site.versions?.profile} {...edit} />
+                </>
+              )}
+              {page.section === "listings" && <Listings {...edit} />}
+              {page.section === "shortcuts" && (
+                <Shortcuts key={d.site.versions?.home} {...edit} />
+              )}
+              {page.section === "banners" && <Banners {...edit} />}
             </>
           )}
           {page.section === "payments" && d.role !== "operator" && (
@@ -694,7 +751,7 @@ function Queue(
       return false;
     if (stage && stage !== c.stage) return false;
     if (search) {
-      const s = services.find((service) => service.id === c.service);
+      const s = catalog(data.site).find((service) => service.id === c.service);
       const haystack = [
         c.ref,
         c.receipt,
@@ -867,7 +924,7 @@ function Queue(
                 </span>
               </span>
               <span className="desk-row-title">
-                {caseName(c, t)}
+                {caseName(c, t, data.site)}
                 <ChevronRight />
               </span>
               <span className="desk-row-sub">
@@ -946,7 +1003,7 @@ function Queue(
             <div className="desk-card desk-between">
               <div>
                 <p className="desk-ref">#{current.ref}</p>
-                <h2>{caseName(current, t)}</h2>
+                <h2>{caseName(current, t, data.site)}</h2>
               </div>
               <button
                 className="desk-link"
@@ -1048,7 +1105,7 @@ function CaseDetail(props: Workspace & { item: Case }) {
             <p className="desk-ref">
               {t("अनुरोध", "Request")} #{ref}
             </p>
-            <h2>{caseName(c, t)}</h2>
+            <h2>{caseName(c, t, data.site)}</h2>
           </div>
           <span className={"desk-pill is-" + c.stage}>
             {t(...stages[c.stage])}
@@ -1283,12 +1340,7 @@ function Collection({ data, t, ask, item: c }: Workspace & { item: Case }) {
       </div>
       {c.receipt && (
         <div className="desk-receipt">
-          <h3>
-            {t(
-              "श्रीजी इंटरनेट · जन सेवा केंद्र, वाराणसी",
-              "Shreeji Internet · Jan Seva Kendra, Varanasi",
-            )}
-          </h3>
+          <h3>{t(...(data.site.profile?.name ?? defaultName))}</h3>
           <div className="desk-between">
             <strong>
               {t("भुगतान रसीद", "Payment receipt")} {c.receipt}
@@ -1296,7 +1348,7 @@ function Collection({ data, t, ask, item: c }: Workspace & { item: Case }) {
             <span>{when(c.paidAt, t)} IST</span>
           </div>
           <p>
-            #{ref} · {caseName(c, t)}
+            #{ref} · {caseName(c, t, data.site)}
           </p>
           <p>
             {methodName(c.method, t)} · <strong>{money(c.amount)}</strong>
@@ -1455,7 +1507,7 @@ function Complaints({
       [
         item.ref,
         record?.service,
-        record && caseName(record, t),
+        record && caseName(record, t, data.site),
         ...(topics[item.topic] || []),
       ]
         .join(" ")
@@ -1523,7 +1575,8 @@ function Complaints({
                   </button>
                   {item && (
                     <small>
-                      {caseName(item, t)} · {t(...stages[item.stage])} ·{" "}
+                      {caseName(item, t, data.site)} ·{" "}
+                      {t(...stages[item.stage])} ·{" "}
                       {t(...payments[item.payment])}
                     </small>
                   )}
@@ -1640,7 +1693,7 @@ function Reports(props: Workspace) {
           <div className="desk-breakdown">
             {Array.from(new Set(created.map((c) => c.service))).map((id) => (
               <span key={id}>
-                {serviceName(id, t)}{" "}
+                {serviceName(id, t, data.site)}{" "}
                 <strong>
                   {created.filter((c) => c.service === id).length}
                 </strong>
@@ -1906,7 +1959,8 @@ function Guides({ data, t, today, ask }: Workspace) {
     const form = new FormData(e.currentTarget);
     const paused = form.has("paused");
     const expires = String(form.get("expires"));
-    const message = serviceName(id, t) + " · " + when(expires, t, false);
+    const message =
+      serviceName(id, t, data.site) + " · " + when(expires, t, false);
     const operation = paused
       ? t("नए अनुरोध बंद रहेंगे।", "New requests will be paused.")
       : t("नए अनुरोध लिए जाएँगे।", "New requests will be accepted.");
@@ -1930,7 +1984,7 @@ function Guides({ data, t, today, ask }: Workspace) {
         <label>
           {t("सेवा", "Service")}
           <select value={id} onChange={(e) => choose(e.target.value)}>
-            {services.map((s) => (
+            {catalog(data.site).map((s) => (
               <option value={s.id} key={s.id}>
                 {t(s.hi, s.en)}
               </option>
@@ -2004,7 +2058,7 @@ function Guides({ data, t, today, ask }: Workspace) {
         {data.guidance.map((notice) => (
           <div key={notice.service} className="desk-line">
             <div>
-              <strong>{serviceName(notice.service, t)}</strong>
+              <strong>{serviceName(notice.service, t, data.site)}</strong>
               <small>
                 {notice.expires < today
                   ? t("समाप्त ", "Expired ")
@@ -2033,9 +2087,8 @@ function Guides({ data, t, today, ask }: Workspace) {
 }
 
 function Rates({ data, t, today, ask }: Workspace) {
-  const choices = services.filter((s) =>
-    ["income", "caste", "domicile", "pan"].includes(s.id),
-  );
+  const choices = catalog(data.site);
+  const [query, search] = useState("");
   const [service, setService] = useState(choices[0].id);
   const current = data.rates.find((r) => r.service === service);
   const amountField = useRef<HTMLInputElement>(null);
@@ -2049,7 +2102,7 @@ function Rates({ data, t, today, ask }: Workspace) {
       payload: { service, amount, until },
       title: t("शुल्क की पुष्टि करें", "Confirm fee"),
       message:
-        serviceName(service, t) +
+        serviceName(service, t, data.site) +
         " · " +
         money(amount) +
         " · " +
@@ -2058,38 +2111,51 @@ function Rates({ data, t, today, ask }: Workspace) {
     });
   }
   return (
-    <div className="desk-settings">
+    <div className="desk-settings rateEditor">
       <div className="desk-card">
         <h2>{t("केंद्र शुल्क", "Centre fees")}</h2>
-        {choices.map((s) => {
-          const rate = data.rates.find((r) => r.service === s.id);
-          const expired = rate && rate.until < today;
-          return (
-            <div key={s.id} className="desk-line">
-              <div>
-                <strong>{t(s.hi, s.en)}</strong>
-                <small className={expired ? "desk-warn" : ""}>
-                  {rate
-                    ? money(rate.amount) +
-                      " · " +
-                      (expired
-                        ? t("समाप्त ", "Expired ")
-                        : t("अंतिम तारीख ", "Valid through ")) +
-                      when(rate.until, t, false)
-                    : t("शुल्क तय नहीं", "No fee set")}
-                </small>
+        <input
+          type="search"
+          placeholder={t("सेवा खोजें", "Find service")}
+          aria-label={t("सेवा खोजें", "Find service")}
+          value={query}
+          onChange={(e) => search(e.target.value)}
+        />
+        {choices
+          .filter((s) =>
+            (s.hi + " " + s.en + " " + s.aliases)
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
+          )
+          .map((s) => {
+            const rate = data.rates.find((r) => r.service === s.id);
+            const expired = rate && rate.until < today;
+            return (
+              <div key={s.id} className="desk-line">
+                <div>
+                  <strong>{t(s.hi, s.en)}</strong>
+                  <small className={expired ? "desk-warn" : ""}>
+                    {rate
+                      ? money(rate.amount) +
+                        " · " +
+                        (expired
+                          ? t("समाप्त ", "Expired ")
+                          : t("अंतिम तारीख ", "Valid through ")) +
+                        when(rate.until, t, false)
+                      : t("शुल्क तय नहीं", "No fee set")}
+                  </small>
+                </div>
+                <button
+                  onClick={() => {
+                    setService(s.id);
+                    requestAnimationFrame(() => amountField.current?.focus());
+                  }}
+                >
+                  {t("बदलें", "Edit")}
+                </button>
               </div>
-              <button
-                onClick={() => {
-                  setService(s.id);
-                  requestAnimationFrame(() => amountField.current?.focus());
-                }}
-              >
-                {t("बदलें", "Edit")}
-              </button>
-            </div>
-          );
-        })}
+            );
+          })}
       </div>
       <form className="desk-card desk-stack" onSubmit={submit}>
         <h3>{t("शुल्क तय करें", "Set fee")}</h3>

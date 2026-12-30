@@ -1,3 +1,4 @@
+import { validatePublish, validService } from "./content.ts";
 type RPC = (
   a: string,
   p: Record<string, unknown>,
@@ -32,8 +33,20 @@ export async function handle(
     typeof a !== "string" ||
     !secret ||
     !source ||
-    JSON.stringify(source).length > 1800
+    JSON.stringify(source).length > (a === "publish" && actor ? 1100000 : 1800)
   )
+    return { error: "invalid" };
+  if (a === "publish") {
+    if (!actor) return { error: "forbidden" };
+    let payload;
+    try {
+      payload = await validatePublish(source);
+    } catch {
+      return { error: "invalid" };
+    }
+    return run(a, payload, actor, await mac(secret, "client:" + ip));
+  }
+  if ((a === "rate" || a === "guide") && !validService(source.service))
     return { error: "invalid" };
   const p = { ...source };
   delete p.digest;

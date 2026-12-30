@@ -29,6 +29,7 @@ type Props = {
   go: (id: string) => void;
   rate?: { amount: number; until: string };
   centre: {
+    name: string;
     address: string;
     hours: string;
     phone: string;
@@ -275,7 +276,7 @@ function ServiceRequest({
 
   const centreInfo = (centre.address || centre.phone || centre.hours) && (
     <div className="rq-centre">
-      <h3>{t("श्रीजी इंटरनेट, वाराणसी", "Shreeji Internet, Varanasi")}</h3>
+      <h3>{centre.name}</h3>
       {centre.address && (
         <p>
           <MapPin />
@@ -364,7 +365,7 @@ function ServiceRequest({
           <div className="rq-done">
             <CheckCircle2 aria-hidden="true" />
             <div>
-              <p>{t("श्रीजी इंटरनेट • वाराणसी", "Shreeji Internet • Varanasi")}</p>
+              <p>{centre.name}</p>
               <h1 id="rq-title" ref={heading} tabIndex={-1}>
                 {t("अनुरोध दर्ज हुआ", "Request received")}
               </h1>
@@ -543,6 +544,14 @@ function ServiceRequest({
         {!available ? (
           <div className="rq-panel">
             <h2>{t("आगे कैसे बढ़ें", "Where to go next")}</h2>
+            {rate && (
+              <p>
+                <strong>
+                  {t("केंद्र शुल्क", "Centre fee")} {rupees(rate.amount)}
+                </strong>{" "}
+                · {t("मान्य", "Valid through")} {rate.until}
+              </p>
+            )}
             <p>
               {t(
                 "इस सेवा के लिए यहाँ मार्गदर्शन मिलता है। आवेदन या भुगतान संबंधित विभाग या अधिकृत सेवा प्रदाता के पास करें।",

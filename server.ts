@@ -41,9 +41,10 @@ createServer(async (req, res) => {
   }
   try {
     let body = "";
+    req.setEncoding("utf8");
     for await (const part of req) {
       body += part;
-      if (body.length > 4096) throw Error();
+      if (body.length > 1150000) throw Error();
     }
     const result = await handle(
       JSON.parse(body),
