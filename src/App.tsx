@@ -40,6 +40,10 @@ import {
   Info,
   UserRound,
   Contrast,
+  Sun,
+  Moon,
+  Languages,
+  ClipboardList,
 } from "lucide-react";
 import { services } from "./catalog";
 import { request, centre, local, login, verify, endSession } from "./api";
@@ -92,6 +96,7 @@ export default function App({ english = false }: { english?: boolean }) {
     [group, G] = useState(-1),
     [q, Q] = useState(""),
     [large, F] = useState(100),
+    [night, setNight] = useState(false),
     [dark, D] = useState(false),
     [menu, M] = useState(false),
     [signed, A] = useState(false),
@@ -127,6 +132,7 @@ export default function App({ english = false }: { english?: boolean }) {
       window.scrollTo(0, 0);
       document.getElementById("main")?.focus({ preventScroll: true });
     };
+    setNight(document.documentElement.classList.contains("night"));
     change();
     window.addEventListener("hashchange", change);
     L(
@@ -199,7 +205,7 @@ export default function App({ english = false }: { english?: boolean }) {
     ["home", t("मुखपृष्ठ", "Home")],
     ["services", t("सभी सेवाएँ", "All services")],
     ["fees", t("शुल्क और दस्तावेज़", "Fees and documents")],
-    ["track", t("आवेदन की स्थिति", "Track request")],
+
     ["help", t("सहायता", "Help")],
     ["contact", t("संपर्क", "Contact")],
   ];
@@ -220,10 +226,7 @@ export default function App({ english = false }: { english?: boolean }) {
         aria-label={t("सेवा खोजें", "Search for a service")}
         value={q}
         onChange={(e) => Q(e.target.value)}
-        placeholder={t(
-          "जैसे आय प्रमाण पत्र, पैन कार्ड, पेंशन",
-          "Try income certificate, PAN, pension",
-        )}
+        placeholder={t("सेवा खोजें, जैसे पैन कार्ड", "Search services, e.g. PAN card")}
       />
       <button>{t("खोजें", "Search")}</button>
     </form>
@@ -275,7 +278,17 @@ export default function App({ english = false }: { english?: boolean }) {
       <header>
         <div className="utility">
           <div className="wrap bar">
+            <span className="district">
+              <img
+                src="/flag.svg"
+                width="27"
+                height="18"
+                alt={t("भारत", "India")}
+              />
+              {t("उत्तर प्रदेश  |  वाराणसी", "Uttar Pradesh  |  Varanasi")}
+            </span>
             <a
+              className="skip"
               href="#main"
               onClick={(e) => {
                 e.preventDefault();
@@ -285,15 +298,43 @@ export default function App({ english = false }: { english?: boolean }) {
               {t("मुख्य सामग्री पर जाएँ", "Skip to content")}
             </a>
             <div>
-              <button onClick={() => F(Math.max(85, large - 10))}>A−</button>
-              <button onClick={() => F(100)}>A</button>
-              <button onClick={() => F(Math.min(145, large + 10))}>A+</button>
+              <button
+                aria-label={t("छोटा अक्षर", "Smaller text")}
+                onClick={() => F(Math.max(85, large - 10))}
+              >
+                A−
+              </button>
+              <button
+                aria-label={t("सामान्य अक्षर", "Reset text size")}
+                onClick={() => F(100)}
+              >
+                A
+              </button>
+              <button
+                aria-label={t("बड़ा अक्षर", "Larger text")}
+                onClick={() => F(Math.min(145, large + 10))}
+              >
+                A+
+              </button>
               <button
                 aria-label={t("उच्च कंट्रास्ट", "High contrast")}
                 aria-pressed={dark}
                 onClick={() => D(!dark)}
               >
                 <Contrast />
+              </button>
+              <button
+                className="themeToggle"
+                title={t("डार्क मोड", "Dark mode")}
+                aria-label={t("डार्क मोड", "Dark mode")}
+                aria-pressed={night}
+                onClick={() => {
+                  document.documentElement.classList.toggle("night", !night);
+                  setNight(!night);
+                  localStorage.setItem("theme", night ? "light" : "dark");
+                }}
+              >
+                {night ? <Sun /> : <Moon />}
               </button>
               <button
                 className="language"
@@ -307,7 +348,7 @@ export default function App({ english = false }: { english?: boolean }) {
                   );
                 }}
               >
-                {en ? "हिन्दी" : "English"}
+                <Languages /> {en ? "हिन्दी" : "English"}
               </button>
             </div>
           </div>
@@ -322,22 +363,15 @@ export default function App({ english = false }: { english?: boolean }) {
           >
             <img src="/mark.svg" alt="" width="64" />
             <div>
-              <b>{t("श्रीजी इंटरनेट", "Shreeji Internet")}</b>
+              <b>{t("जन सेवा केंद्र", "Jan Seva Kendra")}</b>
               <span>
-                {t("जन सेवा केंद्र, वाराणसी", "Jan Seva Kendra, Varanasi")}
+                {t("श्रीजी इंटरनेट, वाराणसी", "Shreeji Internet, Varanasi")}
               </span>
             </div>
           </a>
-          <a href="#contact">
-            <MapPin />
-            <div>
-              <strong>
-                {t("वाराणसी, उत्तर प्रदेश", "Varanasi, Uttar Pradesh")}
-              </strong>
-              <span>
-                {t("केंद्र का पता और समय देखें", "Centre address and hours")}
-              </span>
-            </div>
+          <a href="#track" className="trackLink">
+            <ClipboardList />
+            {t("आवेदन की स्थिति", "Track request")}
           </a>
         </div>
         <nav>
@@ -360,6 +394,7 @@ export default function App({ english = false }: { english?: boolean }) {
                   href={"#" + key}
                   onClick={() => go(key)}
                 >
+                  {key === "home" && <House size={18} />}
                   {label}
                 </a>
               ))}
@@ -386,8 +421,11 @@ export default function App({ english = false }: { english?: boolean }) {
           <div className="hero">
             <div className="wrap heroInside">
               <div className="searchBox">
+                <div className="intro">
+                  {t("नागरिक सेवा पोर्टल", "Citizen services portal")}
+                </div>
                 <h1>
-                  {t("आपको किस सेवा की ज़रूरत है?", "Which service do you need?")}
+                  {t("आपको कौन सी सेवा चाहिए?", "Which service do you need?")}
                 </h1>
                 {search}
                 {q.trim() ? (
@@ -409,35 +447,19 @@ export default function App({ english = false }: { english?: boolean }) {
                   </p>
                 )}
               </div>
-              <aside>
-                <h2>
-                  <Files />
-                  {t("पहले ही आवेदन कर चुके हैं?", "Already applied?")}
-                </h2>
-                <p>
-                  {t(
-                    "अनुरोध संख्या और निजी कोड पास रखें।",
-                    "Keep your reference and private code handy.",
-                  )}
-                </p>
-                <a href="#track">
-                  {t("आवेदन की स्थिति देखें", "Track your request")}
-                  <ArrowRight />
-                </a>
-              </aside>
             </div>
           </div>
         )}
-        <div className="wrap content">
+        <div className={home ? "wrap content home" : "wrap content"}>
           <Suspense
             fallback={<p role="status">{t("कृपया प्रतीक्षा करें…", "Loading…")}</p>}
           >
             {home ? (
               <>
                 <div className="sectionTitle">
-                  <h2>{t("प्रमुख सेवाएँ", "Popular services")}</h2>
+                  <h2>{t("लोकप्रिय सेवाएँ", "Popular services")}</h2>
                   <button onClick={() => go("services")}>
-                    {t("सभी 28 सेवाएँ देखें", "All 28 services")} <ArrowRight />
+                    {t("सभी सेवाएँ (28)", "All 28 services")} <ArrowRight />
                   </button>
                 </div>
                 {cards([
@@ -450,28 +472,11 @@ export default function App({ english = false }: { english?: boolean }) {
                 ])}
                 <div className="warning">
                   <ShieldCheck />
-                  <strong>{t("सावधान", "Stay safe")}</strong>
+                  <strong>{t("सुरक्षा संदेश", "Stay safe")}</strong>
                   {t(
                     "अपना ओटीपी या यूपीआई पिन किसी को न बताएँ। भुगतान के बाद रसीद ज़रूर लें।",
                     "Never share your OTP or UPI PIN. Always collect a receipt.",
                   )}
-                </div>
-                <div className="sectionTitle">
-                  <h2>{t("सेवा श्रेणियाँ", "Browse by category")}</h2>
-                </div>
-                <div className="categories">
-                  {groups.map(([hi, english], i) => (
-                    <button
-                      key={hi}
-                      onClick={() => {
-                        G(i);
-                        Q("");
-                        location.hash = "services";
-                      }}
-                    >
-                      {t(hi, english)} <ChevronRight />
-                    </button>
-                  ))}
                 </div>
               </>
             ) : page === "services" ? (

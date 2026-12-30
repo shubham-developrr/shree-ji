@@ -1,11 +1,11 @@
 .desk {
-  --ink: #12335b;
-  --blue: #07559f;
-  --green: #146c43;
-  --muted: #536780;
-  --line: #d6e0ec;
-  --tint: #eff6ff;
-  --bad: #9c3022;
+  --ink: light-dark(#12335b, #edf3fd);
+  --blue: light-dark(#07559f, #94c8ff);
+  --green: light-dark(#146c43, #79dfb1);
+  --muted: light-dark(#536780, #becde0);
+  --line: light-dark(#d6e0ec, #40546b);
+  --tint: light-dark(#eff6ff, #223750);
+  --bad: light-dark(#9c3022, #ffaaa2);
   color: var(--ink);
   font-size: 0.96rem;
   line-height: 1.5;
@@ -54,7 +54,7 @@
 .desk :is(button, input, select, textarea) {
   min-height: 42px;
   max-width: 100%;
-  background: white;
+  background: light-dark(white, #192b41);
   color: var(--ink);
   border: 1px solid #aec1d7;
   border-radius: 6px;
@@ -95,18 +95,18 @@
 .desk .desk-primary,
 .desk .desk-positive,
 .desk .desk-danger {
-  background: var(--blue);
+  background: #07559f;
   border-color: transparent;
   color: #fff;
 }
 .desk .desk-positive {
-  background: var(--green);
+  background: #146c43;
 }
 .desk .desk-danger {
-  background: var(--bad);
+  background: #9c3022;
 }
 .desk :is(.desk-primary, .desk-positive, .desk-danger):hover:not(:disabled) {
-  background: var(--ink);
+  background: #12335b;
   border-color: var(--ink);
   color: white;
 }
@@ -117,7 +117,7 @@
 .desk .desk-negative:hover:not(:disabled) {
   color: var(--bad);
   border-color: var(--bad);
-  background: #fff3ee;
+  background: light-dark(#fff3ee, #392c25);
 }
 .desk .desk-link {
   background: transparent;
@@ -178,7 +178,7 @@
 .desk .desk-card {
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: white;
+  background: light-dark(white, #192b41);
   padding: clamp(1rem, 2.1vw, 1.55rem);
   box-shadow: 0 2px 4px #12335b05;
 }
@@ -231,7 +231,7 @@
   font-size: 0.9rem;
 }
 .desk .desk-warn {
-  color: #92420d;
+  color: light-dark(#92420d, #ffc27e);
   font-weight: 600;
 }
 
@@ -242,7 +242,7 @@
   margin: 1.35rem 0 1rem;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: white;
+  background: light-dark(white, #192b41);
   padding: 0.35rem;
 }
 .desk .desk-summary button {
@@ -263,12 +263,12 @@
   border-radius: 50%;
 }
 .desk .desk-summary button:nth-child(2) svg {
-  background: #e8f6ed;
+  background: light-dark(#e8f6ed, #173934);
   color: var(--green);
 }
 .desk .desk-summary button:nth-child(3) svg {
-  background: #fff3e3;
-  color: #92420d;
+  background: light-dark(#fff3e3, #392c25);
+  color: light-dark(#92420d, #ffc27e);
 }
 .desk .desk-summary b {
   display: block;
@@ -360,7 +360,7 @@
   display: grid;
   justify-content: stretch;
   gap: 0.4rem;
-  background: white;
+  background: light-dark(white, #192b41);
   border-radius: 0;
   text-align: left;
   font-weight: 500;
@@ -417,23 +417,23 @@
   line-height: 1.45;
   font-weight: 650;
   border-radius: 6px;
-  background: #e4f0ff;
+  background: light-dark(#e4f0ff, #223750);
 }
 .desk .desk-pill:is(.is-paid, .is-approved, .is-delivered, .is-ready) {
-  background: #e4f5eb;
+  background: light-dark(#e4f5eb, #173934);
   color: var(--green);
 }
 .desk .desk-pill:is(.is-rejected, .is-cancelled) {
-  background: #fff0ec;
+  background: light-dark(#fff0ec, #392c25);
   color: var(--bad);
 }
 .desk .desk-pill:is(.is-missing, .is-pending, .is-due) {
-  background: #fff1d9;
-  color: #874210;
+  background: light-dark(#fff1d9, #392c25);
+  color: light-dark(#874210, #ffc27e);
 }
 .desk .desk-pill:is(.is-none, .is-refunded) {
-  background: #f0f3f7;
-  color: #405169;
+  background: light-dark(#f0f3f7, #223750);
+  color: light-dark(#405169, #becde0);
 }
 
 .desk .desk-facts {
@@ -507,7 +507,7 @@
   height: 0.61rem;
 }
 .desk .desk-log li:first-child::before {
-  background: var(--green);
+  background: #146c43;
   border-color: var(--green);
 }
 .desk .desk-log li:not(:last-child)::after {
@@ -586,13 +586,13 @@
   gap: 0.7rem;
   padding: 0.8rem 1rem;
   z-index: 100;
-  background: var(--green);
+  background: #146c43;
   color: white;
   border-radius: 8px;
   box-shadow: 0 4px 20px #12335b24;
 }
 .desk .desk-notice.desk-error {
-  background: var(--bad);
+  background: #9c3022;
 }
 .desk .desk-notice span {
   flex: 1;
@@ -610,7 +610,7 @@
   border-radius: 12px;
   border: 0;
   color: var(--ink);
-  background: white;
+  background: light-dark(white, #192b41);
 }
 .desk .desk-dialog::backdrop {
   background: #102742a6;
@@ -674,7 +674,7 @@
     display: none;
   }
   .desk .desk-row[aria-pressed="true"] {
-    background: white;
+    background: light-dark(white, #192b41);
     box-shadow: none;
   }
   .desk .desk-back {
