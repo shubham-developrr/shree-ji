@@ -37,7 +37,7 @@ declare
  dest text:=p->>'stage'; method text:=p->>'method'; bank text; receipt bigint;
  amt_cash int; amt_upi int; locked boolean; changed boolean; oldprice jsonb;
 begin
- if a in ('create','desk','viewScan','downloadPdf','config') then delete from scans where expires<=now();end if;
+ if a in ('create','desk','viewScan','downloadPdf','verifyPdf','config') then delete from scans where expires<=now();end if;
  select role into rights from members where email=who and role <> 'disabled';
  if a='picture' then
    return coalesce((select jsonb_build_object('picture',picture) from website where key=setting and key in ('banner1','banner2','banner3') and (rights='owner' or value->>'enabled'='true')), '{}');
@@ -164,15 +164,15 @@ begin
      'timeline',(select jsonb_agg(jsonb_build_object('stage',action,'at',at,'label',detail->'label','suffix',case when action='filed' then detail->>'suffix' end) order by id) from audit where ref=r and action in ('new','review','missing','ready','filed','approved','rejected','delivered','cancelled')),
      'updated',(select max(at) from audit where ref=r),'tickets',coalesce((select jsonb_agg(jsonb_build_object('topic',topic,'resolved',resolved)) from tickets where ref=r),'[]'));
  end if;
- if a in ('viewScan','reviewScan','downloadPdf') then
+ if a in ('viewScan','reviewScan','downloadPdf','verifyPdf') then
     select item into c from cases where ref=r and (rights='owner' or (rights='operator' and item->>'assigned'=who)) for update;
     if not found then return '{"error":"forbidden"}';end if;
     idx:=(p->>'index')::int;
     scan_status:=c->'documents'->idx->>'status';
     if scan_status is null or scan_status='omitted' or c->>'stage' in ('delivered','cancelled','rejected') then return '{"error":"documents"}';end if;
-    if a in ('viewScan','downloadPdf') then
+    if a in ('viewScan','downloadPdf','verifyPdf') then
       if idx not between 0 and 4 then return '{"error":"forbidden"}';end if;
-      select x.encrypted into image_data from centre.scans x where x.ref=r and x.idx=(p->>'index')::int+(case when a='downloadPdf' then 5 else 0 end) and expires>now();
+      select x.encrypted into image_data from centre.scans x where x.ref=r and x.idx=(p->>'index')::int+(case when a in ('downloadPdf','verifyPdf') then 5 else 0 end) and expires>now();
       if not found then return '{"error":"documents"}';end if;
       insert into audit(actor,action,ref,detail) values(who,a,r,jsonb_build_object('index',idx));
       return jsonb_build_object('encrypted',image_data);

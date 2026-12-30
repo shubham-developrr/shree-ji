@@ -1,3 +1,4 @@
+import { Signature } from "./Signature";
 import { useEffect, useRef, useState } from "react";
 import type { Requirement } from "./site";
 type Translate = (hi: string, en: string) => string;
@@ -361,12 +362,13 @@ export function ReviewScans({
             <>
               {d.hasPdf && !expired && (
                 <>
-                  <small>
-                    {t(
-                      "हस्ताक्षर की वैधता के लिए मूल फ़ाइल विश्वसनीय PDF रीडर में जाँचें।",
-                      "Check signature validity in a trusted PDF reader. The portal does not validate signatures.",
-                    )}
-                  </small>
+                  <Signature
+                    id={id}
+                    index={index}
+                    t={t}
+                    expires={expires}
+                    api={api}
+                  />
                   <button
                     type="button"
                     disabled={saving}

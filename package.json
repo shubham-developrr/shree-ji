@@ -6,8 +6,10 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "tsx --test tests/*.test.ts",
+    "pretest": "node backend/setup-verifier.mjs",
+    "test": "tsx --test --test-concurrency=2 tests/*.test.ts",
     "dev": "tsx server.ts",
+    "prebuild": "node backend/setup-verifier.mjs",
     "build": "astro build",
     "check": "tsc --noEmit",
     "preview": "tsx server.ts --preview",

@@ -1,3 +1,4 @@
+import { verifySignature } from "./signature.ts";
 import { seal, unseal, openPdf } from "./documents.ts";
 import { validatePublish, validService } from "./content.ts";
 type RPC = (
@@ -84,7 +85,7 @@ export async function handle(
     }
   }
   if (
-    ["viewScan", "reviewScan", "downloadPdf"].includes(a) &&
+    ["viewScan", "reviewScan", "downloadPdf", "verifyPdf"].includes(a) &&
     (!actor ||
       typeof p.ref !== "string" ||
       !/^\d{12}$/.test(p.ref) ||
@@ -94,6 +95,15 @@ export async function handle(
   )
     return { error: "forbidden" };
   const result = await run(a, p, actor, client);
+  if (a === "verifyPdf" && result.encrypted) {
+    try {
+      return await verifySignature(
+        openPdf(result.encrypted, secret, p.ref, p.index),
+      );
+    } catch {
+      return { error: "documents" };
+    }
+  }
   if (a === "downloadPdf" && result.encrypted) {
     try {
       return { pdf: openPdf(result.encrypted, secret, p.ref, p.index) };

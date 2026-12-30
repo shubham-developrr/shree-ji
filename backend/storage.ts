@@ -156,7 +156,7 @@ export function hostedRPC(
         result.storage = { used: Number(row.used), capacity };
       }
       if (
-        (a === "viewScan" || a === "downloadPdf") &&
+        (a === "viewScan" || a === "downloadPdf" || a === "verifyPdf") &&
         /^scan\/[a-f0-9-]{36}$/.test(result.encrypted)
       ) {
         result.encrypted = (await store.get(result.encrypted)).toString(

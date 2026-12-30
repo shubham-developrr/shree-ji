@@ -107,7 +107,11 @@ export async function request(t: T, action: string, payload: any = {}) {
         body: JSON.stringify({ action, payload }),
         cache: "no-store",
         signal: AbortSignal.timeout(
-          action === "create" && payload.files ? 45000 : 15000,
+          action === "create" && payload.files
+            ? 45000
+            : action === "verifyPdf"
+              ? 30000
+              : 15000,
         ),
       },
     );

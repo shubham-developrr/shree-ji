@@ -1314,3 +1314,27 @@
 .desk .scanReview .formBlock {
   grid-template-columns: minmax(0, 1fr);
 }
+
+.signatureReport {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-inline-start: 4px solid #ce8523;
+  padding: 0.8rem;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.signatureReport[data-state="trusted"] {
+  border-color: #129467;
+}
+.signatureReport:is([data-state="revoked"], [data-state="invalid"]) {
+  border-color: #dc4646;
+}
+.signatureReport summary {
+  cursor: pointer;
+  padding-block: 0.4rem;
+}
+.signatureReport details p {
+  margin: 0.35rem 0;
+  font-size: 0.9rem;
+}

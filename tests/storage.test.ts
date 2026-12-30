@@ -121,12 +121,21 @@ test("Private object storage, multiple pages, replay, rollback and closure", asy
     const req = { ref: record.ref, index: 0 };
     const cashier = "cashier@example.invalid";
     await api("member", { email: cashier, role: "cashier" });
+    assert.equal((await api("verifyPdf", req, null)).error, "forbidden");
+    assert.equal((await api("verifyPdf", req, cashier)).error, "forbidden");
     assert.equal((await api("downloadPdf", req, cashier)).error, "forbidden");
     assert.deepEqual((await api("downloadPdf", req)).pdf, original);
     const operator = "operator@example.invalid";
     await api("member", { email: operator, role: "operator" });
     assert.equal((await api("downloadPdf", req, operator)).error, "forbidden");
     await api("assign", { ref: req.ref, email: operator });
+    const report = await api("verifyPdf", req, operator);
+    assert.equal(report.state, "unsigned");
+    assert.deepEqual(Object.keys(report).sort(), [
+      "checkedAt",
+      "signatures",
+      "state",
+    ]);
     assert.deepEqual((await api("downloadPdf", req, operator)).pdf, original);
     assert.ok((await api("viewScan", req)).image);
     assert.equal(
@@ -138,8 +147,10 @@ test("Private object storage, multiple pages, replay, rollback and closure", asy
     assert.equal(requests.length, 2);
     await api("assign", { ref: req.ref, email: "owner@example.invalid" });
     assert.equal((await api("downloadPdf", req, operator)).error, "forbidden");
+    assert.equal((await api("verifyPdf", req, operator)).error, "forbidden");
     const [obj] = await sql`select encrypted from centre.scans where idx=5`;
     objects.get(obj.encrypted)![18] ^= 1;
+    assert.equal((await api("verifyPdf", req)).error, "documents");
     assert.equal((await api("downloadPdf", req)).error, "documents");
     assert.deepEqual(
       await api("stage", { ref: req.ref, stage: "cancelled" }),
