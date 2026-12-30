@@ -1,6 +1,6 @@
 # श्रीजी इंटरनेट · जन सेवा केंद्र, वाराणसी
 
-This Hindi-first Astro and React portal offers English translations and guidance for 28 services. The centre accepts assistance requests for income, caste and domicile certificates and new or corrected PAN cards. The other 24 entries provide guidance. Citizens can choose a visit, print a slip, check progress and raise a complaint without creating an account.
+This Hindi-first Astro and React portal offers English translations and guidance for 28 services. The centre accepts assistance requests for income, caste and domicile certificates and new or corrected PAN cards. The other 24 entries start as guidance and can accept custom applications. Citizens can choose a visit, print a slip, check progress and raise a complaint without creating an account.
 
 **A centre slip confirms a request for help.** Staff file applications separately through authorised channels and update the desk manually. The portal has no direct government filing, document upload, Aadhaar authentication, banking, automatic payment verification, SMS or email delivery.
 
@@ -44,7 +44,7 @@ Open **कर्मचारी कक्ष → सेटिंग्स** as t
 | Section | Changes |
 | --- | --- |
 | केंद्र / Centre | Display name, public phone, address and opening days and hours. The second language falls back to the first for address and hours. |
-| सेवाएँ / Services | Edit Hindi and English text, checklists, categories, search aliases, official links and visibility. Add up to 50 guidance entries. Hiding a listing blocks intake and keeps case history. Only the four supported workflows accept applications. |
+| सेवाएँ / Services | Edit Hindi and English text, checklists, categories, search aliases, official links and visibility. Add up to 50 more listings and configure custom forms for new or guidance services. Hiding a listing blocks intake and keeps case history. |
 | मुखपृष्ठ / Homepage | Choose and order up to six visible shortcuts. |
 | बैनर / Banners | Enable up to three visitor-selectable banners. Use approved JPG, PNG or WebP artwork under 8 MB. Check the 3:1 crop. Visitors can use numbered controls. Restore the original for the Kashi artwork. |
 | शुल्क / Fees | Set an approved whole-rupee fee and its last valid date. Existing requests retain their original amounts. Guidance entries display fees without collecting them online. |
@@ -52,10 +52,19 @@ Open **कर्मचारी कक्ष → सेटिंग्स** as t
 
 The backend stores only compressed public banner images and plain text settings. Do not upload personal documents. Merchant account settings and staff authentication secrets remain outside the editor.
 
+## Custom applications
+
+1. As owner, open सेटिंग्स → सेवाएँ and add a service or select a guidance listing. Enable online and counter applications. The four built-in flows retain their filing rules.
+2. Write Hindi and English labels for 1–12 fields. Choose short text, long text, number, date, checkbox or a list of 2–10 options. Mark required fields and arrange their order. Enable visit booking if needed.
+3. Add 1–10 ordered stages between receipt and completion. Use a public label suitable for tracking. Restrict entry to an owner or require payment where needed. Configure the service amount and validity separately in शुल्क. Outstanding fees block completion.
+4. Review both languages and publish. Each application retains the form and workflow in effect at submission. Disabling intake stops new requests. Changes require no deployment.
+
+Collect only essential details. Never request passwords, OTPs, government ID numbers or banking credentials. Answers are stored with the case. Owners and assigned staff can open them on demand. Public tracking and slips omit answers. The builder does not accept file uploads or submit to external departments.
+
 ## Operating checklist
 
 - **Before launch** verify the centre's service authorisations, document lists, visit times, approved fees, privacy notice, retention rules and contact details. Test real hosted sign-in, MFA, role restrictions, request and tracking flows, printing, lost-code recovery and complaint handling with fictional data.
-- **At the desk** require independent proof that a request belongs to someone before replacing a lost code. Identity alone cannot establish ownership because the portal stores no applicant name. Keep slips out of shared downloads. Mark a case filed only after checking the department acknowledgement. Give the original to the applicant and record only the last four letters or digits in the portal.
+- **At the desk** require independent proof that a request belongs to someone before replacing a lost code. Identity alone cannot establish ownership. Keep slips out of shared downloads. Mark a case filed only after checking the department acknowledgement. Give the original to the applicant and record only the last four letters or digits in the portal.
 - **Payments** default to ₹0 centre fee when no current rate exists. Set approved whole-rupee amounts and expiry dates in **शुल्क / Fees**. Department fees are separate. Confirm cash only when received. For UPI, match the actual merchant credit, amount and unique 12-digit reference before issuing a receipt. A citizen's payment report stays pending. Avoid collecting twice. Issue refunds through the original channel before recording them here.
 - **Day close** reconcile net cash and UPI against actual records before closing the IST day. Closing locks payment and refund entries for that day.
 - **Recovery** use PostgreSQL pg_dump with a protected credentials file, keep encrypted backups off-site and test restoring to an isolated database. Back up staff credentials and the tracking secret separately.

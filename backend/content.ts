@@ -34,9 +34,57 @@ const home = z
       .refine((a) => new Set(a).size === a.length),
   })
   .strict();
+const distinct = (labels: string[][]) =>
+  [0, 1].every(
+    (i) =>
+      new Set(labels.map((pair) => pair[i].toLowerCase())).size ===
+      labels.length,
+  );
+const form = z
+  .object({
+    enabled: z.boolean(),
+    visits: z.boolean(),
+    fields: z
+      .array(
+        z
+          .object({
+            type: z.enum([
+              "text",
+              "textarea",
+              "number",
+              "date",
+              "select",
+              "checkbox",
+            ]),
+            label: pair(80),
+            required: z.boolean(),
+            options: z.array(pair(64)).max(10),
+          })
+          .strict()
+          .refine((f) =>
+            f.type === "select"
+              ? f.options.length >= 2 && distinct(f.options)
+              : !f.options.length,
+          ),
+      )
+      .min(1)
+      .max(12)
+      .refine((fs) => distinct(fs.map((f) => f.label))),
+    steps: z
+      .array(
+        z
+          .object({ label: pair(60), owner: z.boolean(), paid: z.boolean() })
+          .strict(),
+      )
+      .min(1)
+      .max(10)
+      .refine((ss) => distinct(ss.map((s) => s.label))),
+  })
+  .strict();
 const listing = z
   .object({
     id,
+    form: form.optional(),
     hi: text(84).min(1),
     en: text(84).min(1),
     hidden: z.boolean(),
@@ -48,6 +96,8 @@ const listing = z
   })
   .strict()
   .refine((s) => {
+    if (s.form && ["income", "caste", "domicile", "pan"].includes(s.id))
+      return false;
     if (!s.url || services.some((x) => x.id === s.id && x.url === s.url))
       return true;
     try {

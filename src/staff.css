@@ -1229,3 +1229,66 @@
     grid-row: 1;
   }
 }
+
+.desk .formBuilder {
+  border-top: 1px solid var(--line);
+  padding-top: 1.3rem;
+}
+.desk .formBlock {
+  background: light-dark(#f4f8fd, #112134);
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  gap: 0.7rem;
+}
+.desk .formBlock strong {
+  color: var(--blue);
+}
+.desk .sortTools {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  margin-top: 0.3rem;
+}
+.desk .sortTools button {
+  padding: 0.45rem;
+  min-width: 36px;
+  min-height: 36px;
+}
+.desk .formBlock .desk-check {
+  align-self: end;
+}
+.desk .flowSteps {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+}
+.desk .flowSteps li {
+  padding: 0.4rem 0.65rem;
+  font-size: 0.86rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.desk .flowSteps .done {
+  color: var(--green);
+}
+.desk .flowSteps [aria-current] {
+  color: var(--blue);
+  background: var(--tint);
+  border-color: var(--blue);
+  font-weight: 700;
+}
+@media (min-width: 781px) {
+  .desk .sitePreview {
+    max-height: 90vh;
+    overflow: auto;
+  }
+}
+@media (max-width: 540px) {
+  .desk .formBlock {
+    padding: 0.6rem;
+  }
+}

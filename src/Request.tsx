@@ -16,11 +16,13 @@ import {
   Printer,
   ShieldCheck,
 } from "lucide-react";
-import { type Service } from "./catalog";
+import { type Listing as Service } from "./site";
+import { FormFields, answerText } from "./FormFields";
 import "./request.css";
 
 type Translate = (hi: string, en: string) => string;
 type Props = {
+  version?: number;
   paused?: boolean;
   service: Service;
   t: Translate;
@@ -110,6 +112,7 @@ function ServiceRequest({
   rate,
   centre,
   paused,
+  version,
 }: Props) {
   const [choice, setChoice] = useState("");
   const [day, setDay] = useState("");
@@ -127,7 +130,13 @@ function ServiceRequest({
   const heading = useRef<HTMLHeadingElement>(null);
   const focusStep = () => requestAnimationFrame(() => heading.current?.focus());
   const pan = service.id === "pan";
-  const available = assisted.has(service.id) && !paused;
+  const form = service.form?.enabled ? service.form : null;
+  const [entry, fill] = useState<{ version?: number; values: string[] }>({
+    values: [],
+  });
+  const answers = form?.fields.map((_, i) => entry.values[i] ?? "") ?? [];
+  const stale = entry.values.length > 0 && entry.version !== version;
+  const available = (assisted.has(service.id) || !!form) && !paused;
   const name = t(service.hi, service.en);
   const choices = pan ? variants : areas;
   const selected = choices.find(([value]) => value === choice);
@@ -188,7 +197,13 @@ function ServiceRequest({
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected) return;
+    if (!selected && !form) return;
+    if (form && form.fields.some((f, i) => f.required && !answers[i].trim())) {
+      setError(
+        t("सभी अनिवार्य प्रश्नों के उत्तर दें।", "Complete all required fields."),
+      );
+      return;
+    }
     if (day && (!days.includes(day) || !hours.includes(hour))) {
       setDay("");
       setHour("");
@@ -215,7 +230,15 @@ function ServiceRequest({
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!consent || !quote || submitting.current || slip || !selected) return;
+    if (
+      !consent ||
+      !quote ||
+      submitting.current ||
+      slip ||
+      stale ||
+      (!form && !selected)
+    )
+      return;
     if (
       quote.amount !== amount ||
       quote.until !== (rate?.until || "") ||
@@ -236,6 +259,7 @@ function ServiceRequest({
     try {
       const payload = {
         service: service.id,
+        ...(form ? { answers, version } : {}),
         variant: pan ? choice : "",
         area: pan ? "" : choice,
         slot,
@@ -306,10 +330,20 @@ function ServiceRequest({
         <dt>{t("सेवा", "Service")}</dt>
         <dd>{name}</dd>
       </div>
-      <div>
-        <dt>{pan ? t("अनुरोध", "Request") : t("तहसील", "Tehsil")}</dt>
-        <dd>{choiceText}</dd>
-      </div>
+      {form ? (
+        !slip &&
+        form.fields.map((field, i) => (
+          <div key={i}>
+            <dt>{t(...field.label)}</dt>
+            <dd>{answerText(field, answers[i], t)}</dd>
+          </div>
+        ))
+      ) : (
+        <div>
+          <dt>{pan ? t("अनुरोध", "Request") : t("तहसील", "Tehsil")}</dt>
+          <dd>{choiceText}</dd>
+        </div>
+      )}
       <div>
         <dt>{t("केंद्र पर मुलाकात", "Centre visit")}</dt>
         <dd>{visit(appointment)}</dd>
@@ -372,10 +406,15 @@ function ServiceRequest({
             </div>
           </div>
           <p>
-            {t(
-              "यह केंद्र की पर्ची है। विभाग में आवेदन जमा होना अभी बाकी है।",
-              "This slip records your request at the centre. Official filing is still pending.",
-            )}
+            {form
+              ? t(
+                  "यह केंद्र पर अनुरोध दर्ज होने की पर्ची है।",
+                  "This slip confirms that the centre received your request.",
+                )
+              : t(
+                  "यह केंद्र की पर्ची है। विभाग में आवेदन जमा होना अभी बाकी है।",
+                  "This slip records your request at the centre. Official filing is still pending.",
+                )}
           </p>
           <dl className="rq-keys">
             <div>
@@ -596,45 +635,86 @@ function ServiceRequest({
                 ? t("अनुरोध जाँचें", "Review your request")
                 : t("सहायता का अनुरोध करें", "Request assistance")}
             </h2>
-            {!quote ? (
+            {stale ? (
+              <div role="alert">
+                <p>
+                  {t(
+                    "फ़ॉर्म बदल गया है। नए प्रश्नों के साथ फिर शुरू करें।",
+                    "This form changed. Restart with the new questions.",
+                  )}
+                </p>
+                <button
+                  className="rq-button"
+                  onClick={() => {
+                    fill({ values: [] });
+                    setDay("");
+                    setHour("");
+                    edit();
+                  }}
+                >
+                  {t("फिर शुरू करें", "Restart")}
+                </button>
+              </div>
+            ) : !quote ? (
               <form key="details" onSubmit={review}>
-                <fieldset>
-                  <legend>
-                    {pan
-                      ? t("आपको क्या चाहिए?", "What do you need?")
-                      : t(
-                          "वाराणसी में अपनी तहसील चुनें",
-                          "Choose your tehsil in Varanasi",
-                        )}
-                  </legend>
-                  <div className="rq-choices">
-                    {choices.map(([value, hi, en]) => (
-                      <label key={value}>
-                        <input
-                          type="radio"
-                          required
-                          name={pan ? "variant" : "area"}
-                          value={value}
-                          checked={choice === value}
-                          onChange={() => setChoice(value)}
-                        />
-                        {t(hi, en)}
-                      </label>
-                    ))}
-                  </div>
-                  <p className="rq-hint">
-                    {pan
-                      ? t(
-                          "कार्ड खो गया है? आधिकारिक पोर्टल पर दोबारा प्रिंट का विकल्प देखें। दूसरा पैन न बनवाएँ।",
-                          "Lost your card? Use the reprint option on the official portal. Avoid applying for a second PAN.",
-                        )
-                      : t(
-                          "दूसरे ज़िले के लिए आधिकारिक पोर्टल पर अपना ज़िला चुनें।",
-                          "For another district, select it on the official portal.",
-                        )}
-                  </p>
-                </fieldset>
-                {!walkin && (
+                {form ? (
+                  <>
+                    <p className="rq-hint">
+                      {t(
+                        "तारे वाले प्रश्न अनिवार्य हैं। पहचान पत्र संख्या, बैंक विवरण, पासवर्ड या ओटीपी न लिखें।",
+                        "Starred fields are required. Never enter ID numbers, bank details, passwords or OTPs.",
+                      )}
+                    </p>
+                    <FormFields
+                      form={form}
+                      t={t}
+                      answers={answers}
+                      change={(i, value) => {
+                        const values = [...answers];
+                        values[i] = value;
+                        fill({ values, version });
+                      }}
+                    />
+                  </>
+                ) : (
+                  <fieldset>
+                    <legend>
+                      {pan
+                        ? t("आपको क्या चाहिए?", "What do you need?")
+                        : t(
+                            "वाराणसी में अपनी तहसील चुनें",
+                            "Choose your tehsil in Varanasi",
+                          )}
+                    </legend>
+                    <div className="rq-choices">
+                      {choices.map(([value, hi, en]) => (
+                        <label key={value}>
+                          <input
+                            type="radio"
+                            required
+                            name={pan ? "variant" : "area"}
+                            value={value}
+                            checked={choice === value}
+                            onChange={() => setChoice(value)}
+                          />
+                          {t(hi, en)}
+                        </label>
+                      ))}
+                    </div>
+                    <p className="rq-hint">
+                      {pan
+                        ? t(
+                            "कार्ड खो गया है? आधिकारिक पोर्टल पर दोबारा प्रिंट का विकल्प देखें। दूसरा पैन न बनवाएँ।",
+                            "Lost your card? Use the reprint option on the official portal. Avoid applying for a second PAN.",
+                          )
+                        : t(
+                            "दूसरे ज़िले के लिए आधिकारिक पोर्टल पर अपना ज़िला चुनें।",
+                            "For another district, select it on the official portal.",
+                          )}
+                    </p>
+                  </fieldset>
+                )}
+                {!walkin && (!form || form.visits) && (
                   <fieldset>
                     <legend>
                       <CalendarDays />
@@ -709,10 +789,15 @@ function ServiceRequest({
                 {summary(quote.amount, slot, quote.until)}
                 <p className="rq-safety">
                   <Info />
-                  {t(
-                    "इससे केवल केंद्र पर अनुरोध दर्ज होगा। विभाग में आवेदन और उसका शुल्क अलग हैं।",
-                    "This creates a centre request only. Official filing and any government fees are separate.",
-                  )}
+                  {form
+                    ? t(
+                        "आपके उत्तर केंद्र में सुरक्षित किए जाएँगे। इन्हें संचालक और संबंधित कर्मचारी देख सकते हैं।",
+                        "The centre will store your answers. The owner and assigned operator can view them.",
+                      )
+                    : t(
+                        "इससे केवल केंद्र पर अनुरोध दर्ज होगा। विभाग में आवेदन और उसका शुल्क अलग हैं।",
+                        "This creates a centre request only. Official filing and any government fees are separate.",
+                      )}
                 </p>
                 <label className="rq-consent">
                   <input

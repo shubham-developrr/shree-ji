@@ -111,7 +111,8 @@ export default function Tracking({
       ) : (
         <div>
           <h2>
-            <ShieldCheck /> {stages[item.stage]}
+            <ShieldCheck />{" "}
+            {item.label ? t(item.label[0], item.label[1]) : stages[item.stage]}
           </h2>
           <p>
             {t("अनुरोध संख्या", "Request number")} <b>{ref}</b>
@@ -134,7 +135,9 @@ export default function Tracking({
               <ol>
                 {item.timeline.map((event: any, i: number) => (
                   <li key={i}>
-                    {stages[event.stage]}{" "}
+                    {event.label
+                      ? t(event.label[0], event.label[1])
+                      : stages[event.stage]}{" "}
                     {event.suffix && (
                       <b>
                         {t("विभाग की पावती", "Department acknowledgement")} ••••

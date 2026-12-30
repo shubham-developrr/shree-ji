@@ -993,3 +993,48 @@ footer {
 .brand a:last-child {
   flex-shrink: 0;
 }
+
+.customFields {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.customFields label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.customFields .customCheck {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.customFields .customCheck input {
+  width: 1.22rem;
+  height: 1.22rem;
+  min-height: 0;
+  flex: none;
+}
+.customFields :is(input:not([type="checkbox"]), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  font: inherit;
+  font-weight: 400;
+  font-size: 1rem;
+  color: inherit;
+  border-radius: 6px;
+  border: 1px solid #879fba;
+  background: light-dark(white, #192b41);
+  padding: 10px;
+}
+.customFields textarea {
+  resize: vertical;
+}
+.customFields :is(input, textarea) {
+  cursor: text;
+}
+.customFields [type="checkbox"] {
+  cursor: pointer;
+}

@@ -33,7 +33,8 @@ export async function handle(
     typeof a !== "string" ||
     !secret ||
     !source ||
-    JSON.stringify(source).length > (a === "publish" && actor ? 1100000 : 1800)
+    JSON.stringify(source).length >
+      (a === "publish" && actor ? 1100000 : a === "create" ? 10000 : 1800)
   )
     return { error: "invalid" };
   if (a === "publish") {

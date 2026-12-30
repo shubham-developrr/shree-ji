@@ -53,7 +53,15 @@ type Stage =
   | "rejected"
   | "delivered"
   | "cancelled";
+import { type Field, type Pair, type Step } from "./site";
+import { answerText } from "./FormFields";
 type Case = {
+  serviceLabel?: Pair;
+  label?: Pair;
+
+  steps?: Step[];
+  pos?: number;
+  seq?: number;
   ref: string;
   service: string;
   variant: string | null;
@@ -69,7 +77,7 @@ type Case = {
   method: Method | null;
   paidAt: string | null;
   refundedAt: string | null;
-  events: { at: string; action: string; actor: string }[];
+  events: { label?: Pair; at: string; action: string; actor: string }[];
 };
 type Member = { email: string; role: StaffRole };
 type Rate = { service: string; amount: number; until: string };
@@ -111,6 +119,7 @@ type Request = {
   danger?: boolean;
 };
 type Workspace = {
+  api: (action: string, payload?: any) => Promise<any>;
   data: Desk;
   t: Translate;
   ask: (request: Request) => void;
@@ -221,7 +230,11 @@ function serviceName(id: string, t: Translate, site: Site) {
   const s = services.find((item) => item.id === id);
   return s ? t(s.hi, s.en) : id;
 }
+function caseStage(c: Case, t: Translate) {
+  return t(...(c.label ?? stages[c.stage]));
+}
 function caseName(c: Case, t: Translate, site: Site) {
+  if (c.serviceLabel) return t(...c.serviceLabel);
   const variant =
     c.variant === "correction"
       ? t("सुधार", "Correction")
@@ -416,6 +429,7 @@ export default function Staff({
   }
   function workspace(d: Desk) {
     const props: Workspace = {
+      api,
       data: d,
       t,
       today,
@@ -757,6 +771,8 @@ function Queue(
         c.receipt,
         c.assigned,
         c.service,
+        ...(c.serviceLabel ?? []),
+        ...(c.label ?? []),
         s?.hi,
         s?.en,
         s?.aliases,
@@ -920,7 +936,7 @@ function Queue(
                 <span
                   className={"desk-pill is-" + (billing ? c.payment : c.stage)}
                 >
-                  {billing ? t(...payments[c.payment]) : t(...stages[c.stage])}
+                  {billing ? t(...payments[c.payment]) : caseStage(c, t)}
                 </span>
               </span>
               <span className="desk-row-title">
@@ -1043,6 +1059,200 @@ function Queue(
   );
 }
 
+function Responses({
+  api,
+  t,
+  id,
+}: {
+  api: Workspace["api"];
+  t: Translate;
+  id: string;
+}) {
+  const [result, set] = useState<{ fields: Field[]; answers: string[] } | null>(
+      null,
+    ),
+    [loading, busy] = useState(false),
+    [error, fail] = useState(false);
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => set(null), 90000);
+    const hide = () => {
+      if (document.hidden) set(null);
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [result]);
+  return (
+    <div className="desk-block">
+      <button
+        type="button"
+        aria-expanded={!!result}
+        disabled={loading}
+        onClick={async () => {
+          if (result) {
+            set(null);
+            return;
+          }
+          fail(false);
+          busy(true);
+          try {
+            const r = await api("answers", { ref: id });
+            if (!document.hidden) set(r);
+          } catch {
+            fail(true);
+          } finally {
+            busy(false);
+          }
+        }}
+      >
+        <FileText />
+        {result
+          ? t("उत्तर छिपाएँ", "Hide answers")
+          : t("आवेदन के उत्तर देखें", "View answers")}
+      </button>
+      {error && (
+        <p role="alert">
+          {t(
+            "उत्तर नहीं मिले। पहुँच जाँचें।",
+            "Could not load answers. Check your access.",
+          )}
+        </p>
+      )}
+      {result && (
+        <>
+          <small>
+            {" "}
+            {t("90 सेकंड बाद छिप जाएँगे।", "Hidden after 90 seconds.")}
+          </small>
+          <dl className="desk-facts">
+            {result.fields.map((f, i) => (
+              <div key={i}>
+                <dt>{t(...f.label)}</dt>
+                <dd>{answerText(f, result.answers[i], t)}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </div>
+  );
+}
+function CustomProgress({
+  api,
+  item: c,
+  ask,
+  t,
+  canAct,
+  owner,
+}: {
+  item: Case;
+  api: Workspace["api"];
+  ask: Workspace["ask"];
+  t: Translate;
+  canAct: boolean;
+  owner: boolean;
+}) {
+  const pos = c.pos ?? 0,
+    steps = c.steps!,
+    next = steps[pos],
+    back = steps[pos - 2];
+  const settled = ["none", "paid"].includes(c.payment);
+  const refundable = ["paid", "pending"].includes(c.payment);
+  const name = (step?: Step) =>
+    step ? t(...step.label) : t("कार्य पूरा हुआ", "Completed");
+  const move = (stage: string, label: string, danger = false) =>
+    ask({
+      action: "stage",
+      title: label,
+      message: "#" + c.ref + " · " + caseStage(c, t) + " → " + label,
+      payload: { stage, ref: c.ref, seq: c.seq! },
+      danger,
+    });
+  const needOwner = next?.owner && !owner,
+    needPayment = (!next || next.paid) && !settled;
+  return (
+    <>
+      {canAct && <Responses key={c.ref} id={c.ref} t={t} api={api} />}
+      <div className="desk-block">
+        <h3>{t("कार्यप्रवाह", "Workflow")}</h3>
+        <ol className="flowSteps">
+          {steps.map((step, i) => (
+            <li
+              key={i}
+              aria-current={pos === i + 1 ? "step" : undefined}
+              className={pos > i + 1 ? "done" : ""}
+            >
+              {i + 1}. {name(step)}
+            </li>
+          ))}
+        </ol>
+        {canAct && active(c) && (
+          <>
+            <div className="desk-actions">
+              <button
+                className="desk-primary"
+                disabled={needPayment || needOwner}
+                onClick={() => move("next", name(next))}
+              >
+                {next
+                  ? t("अगला", "Next") + " · " + name(next)
+                  : t("कार्य पूरा करें", "Complete request")}
+              </button>
+              {pos > 0 && (
+                <button
+                  disabled={(back?.owner && !owner) || (back?.paid && !settled)}
+                  onClick={() =>
+                    move("back", back ? name(back) : t(...stages.new))
+                  }
+                >
+                  <ArrowLeft />
+                  {t("पिछला चरण", "Previous step")}
+                </button>
+              )}
+              {(["rejected", "cancelled"] as const).map((stage) => (
+                <button
+                  key={stage}
+                  className="desk-negative"
+                  disabled={refundable}
+                  onClick={() => move(stage, t(...stages[stage]), true)}
+                >
+                  {t(...stageActions[stage])}
+                </button>
+              ))}
+            </div>
+            {needOwner && (
+              <p className="desk-help">
+                {t(
+                  "अगले चरण के लिए संचालक की पुष्टि चाहिए।",
+                  "The owner must confirm the next step.",
+                )}
+              </p>
+            )}
+            {needPayment && (
+              <p className="desk-help">
+                {t(
+                  "आगे बढ़ने से पहले भुगतान की पुष्टि करें।",
+                  "Verify payment before continuing.",
+                )}
+              </p>
+            )}
+            {refundable && (
+              <p className="desk-help">
+                {t(
+                  "रद्द या अस्वीकार करने से पहले भुगतान का मिलान या रिफंड करें।",
+                  "Reconcile or refund payment before cancellation or rejection.",
+                )}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
 function CaseDetail(props: Workspace & { item: Case }) {
   const { data, t, ask, item: c } = props;
   const [suffix, setSuffix] = useState("");
@@ -1107,9 +1317,7 @@ function CaseDetail(props: Workspace & { item: Case }) {
             </p>
             <h2>{caseName(c, t, data.site)}</h2>
           </div>
-          <span className={"desk-pill is-" + c.stage}>
-            {t(...stages[c.stage])}
-          </span>
+          <span className={"desk-pill is-" + c.stage}>{caseStage(c, t)}</span>
         </div>
         <dl className="desk-facts">
           <div>
@@ -1175,7 +1383,17 @@ function CaseDetail(props: Workspace & { item: Case }) {
             {t("मुझे सौंपें", "Assign to me")}
           </button>
         )}
-        {canAct && actions.length > 0 && (
+        {c.steps && (
+          <CustomProgress
+            api={props.api}
+            item={c}
+            ask={ask}
+            t={t}
+            canAct={canAct}
+            owner={owner}
+          />
+        )}
+        {!c.steps && canAct && actions.length > 0 && (
           <div className="desk-block">
             <h3>{t("अगला चरण", "Next stage")}</h3>
             {c.stage === "ready" && (
@@ -1273,7 +1491,11 @@ function CaseDetail(props: Workspace & { item: Case }) {
           {[...c.events].reverse().map((event, i) => (
             <li key={event.at + i}>
               <span>
-                <strong>{describeEvent(event.action, t)}</strong>
+                <strong>
+                  {event.label
+                    ? t(...event.label)
+                    : describeEvent(event.action, t)}
+                </strong>
                 <small>
                   {event.actor === "citizen"
                     ? t("आवेदक", "Applicant")
@@ -1575,8 +1797,7 @@ function Complaints({
                   </button>
                   {item && (
                     <small>
-                      {caseName(item, t, data.site)} ·{" "}
-                      {t(...stages[item.stage])} ·{" "}
+                      {caseName(item, t, data.site)} · {caseStage(item, t)} ·{" "}
                       {t(...payments[item.payment])}
                     </small>
                   )}
@@ -1948,7 +2169,9 @@ function Guides({ data, t, today, ask }: Workspace) {
   const [id, choose] = useState("income");
   const editor = useRef<HTMLTextAreaElement>(null);
   const g = data.guidance.find((row) => row.service === id);
-  const canPause = ["income", "pan", "domicile", "caste"].includes(id);
+  const canPause =
+    ["income", "pan", "domicile", "caste"].includes(id) ||
+    !!data.site[`service_${id}`]?.form?.enabled;
   function checkNotice(field: HTMLTextAreaElement) {
     field.setCustomValidity(
       field.value.trim() ? "" : t("सूचना लिखें।", "Enter a notice."),

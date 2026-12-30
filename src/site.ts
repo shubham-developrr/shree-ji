@@ -7,7 +7,21 @@ export type Banner = {
   enabled: boolean;
   image?: boolean;
 };
-export type Listing = Service & { hidden?: boolean };
+export const standardIds = ["income", "caste", "domicile", "pan"];
+export type Field = {
+  label: Pair;
+  type: "text" | "textarea" | "number" | "date" | "select" | "checkbox";
+  required: boolean;
+  options: Pair[];
+};
+export type Step = { label: Pair; owner: boolean; paid: boolean };
+export type ServiceForm = {
+  enabled: boolean;
+  visits: boolean;
+  fields: Field[];
+  steps: Step[];
+};
+export type Listing = Service & { hidden?: boolean; form?: ServiceForm };
 export type Site = { profile?: Profile; home?: { ids: string[] } } & Partial<
   Record<`service_${string}`, Listing>
 > &

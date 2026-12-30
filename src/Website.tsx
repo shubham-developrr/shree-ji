@@ -21,6 +21,9 @@ import {
   type Listing,
   type Banner,
 } from "./site";
+import Builder, { duplicate } from "./Builder";
+import { standardIds } from "./site";
+import { FormFields } from "./FormFields";
 import { centre } from "./api";
 type Props = {
   site: Site;
@@ -209,13 +212,18 @@ function ListingEditor({ item, t, publish }: Props & { item: Listing }) {
     <Edit
       title={title}
       t={t}
-      disabled={mismatch}
+      disabled={mismatch || !!(v.form?.enabled && duplicate(v.form))}
       save={() =>
         publish(
           {
             key: "service_" + v.id,
             value: {
               ...v,
+              form: v.form?.enabled
+                ? v.form
+                : item.form
+                  ? { ...item.form, enabled: false }
+                  : undefined,
               docs: lines[0].map((line, i) => [line, lines[1][i]]),
             },
           },
@@ -234,6 +242,18 @@ function ListingEditor({ item, t, publish }: Props & { item: Listing }) {
               <li key={i}>{d}</li>
             ))}
           </ul>
+          {v.form?.enabled && (
+            <>
+              <h3>{t("आवेदन फ़ॉर्म", "Application form")}</h3>
+              <FormFields form={v.form} t={t} answers={[]} />
+              <h3>{t("कार्यप्रवाह", "Workflow")}</h3>
+              <ol>
+                {v.form.steps.map((s, i) => (
+                  <li key={i}>{t(...s.label)}</li>
+                ))}
+              </ol>
+            </>
+          )}
         </>
       }
     >
@@ -317,8 +337,11 @@ function ListingEditor({ item, t, publish }: Props & { item: Listing }) {
         />
         {t("वेबसाइट पर दिखाएँ", "Show on website")}
       </label>
+      {!standardIds.includes(v.id) && (
+        <Builder t={t} value={v.form} set={(form) => set({ ...v, form })} />
+      )}
       <small>
-        {["pan", "income", "domicile", "caste"].includes(v.id)
+        {standardIds.includes(v.id) || v.form?.enabled
           ? t(
               "छिपाने पर नए आवेदन बंद हो जाएँगे। पुराने आवेदन सुरक्षित रहेंगे।",
               "Hiding stops intake and keeps existing cases.",

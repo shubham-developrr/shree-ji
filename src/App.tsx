@@ -45,6 +45,7 @@ import {
   Languages,
   ClipboardList,
 } from "lucide-react";
+import { standardIds } from "./site";
 import { services as originals } from "./catalog";
 import {
   type Site,
@@ -305,7 +306,7 @@ export default function App({ english = false }: { english?: boolean }) {
                     ? t("अनुरोध बनाएँ", "New request")
                     : id === "pan"
                       ? t("नया पैन या सुधार", "New or correction")
-                      : i >= 0 && i < 4
+                      : s.form?.enabled || (i >= 0 && i < 4)
                         ? t("शुल्क और दस्तावेज़", "Fees and documents")
                         : t("जानकारी देखें", "View guidance")}
                 </small>
@@ -608,6 +609,7 @@ export default function App({ english = false }: { english?: boolean }) {
                     </p>
                   )}
                 <Request
+                  version={site.versions?.["service_" + service.id]}
                   paused={guide?.paused}
                   key={page}
                   {...{ service, api, walkin, go, t, centre }}
@@ -624,7 +626,14 @@ export default function App({ english = false }: { english?: boolean }) {
             ) : page === "walkin" && signed ? (
               <>
                 <h1>{t("काउंटर पर नया अनुरोध", "New counter request")}</h1>
-                {cards(["income", "caste", "domicile", "pan"], true)}
+                {cards(
+                  services
+                    .filter(
+                      (s) => standardIds.includes(s.id) || s.form?.enabled,
+                    )
+                    .map((s) => s.id),
+                  true,
+                )}
               </>
             ) : page === "staff" ? (
               <>
@@ -791,8 +800,8 @@ export default function App({ english = false }: { english?: boolean }) {
                   [
                     t("आपकी गोपनीयता", "Your privacy"),
                     t(
-                      "सेवा, क्षेत्र, मुलाकात, भुगतान और स्थिति का सीमित रिकॉर्ड रखा जाता है। यहाँ पहचान पत्र अपलोड न करें। सुधार या रिकॉर्ड हटाने के लिए केंद्र से संपर्क करें।",
-                      "We retain limited service, area, visit, payment and status records. Do not upload IDs. Contact the centre for correction or deletion requests.",
+                      "केंद्र आपके फ़ॉर्म के उत्तर, सेवा, मुलाकात, भुगतान और स्थिति का रिकॉर्ड रखता है। यहाँ पहचान पत्र अपलोड न करें। सुधार या रिकॉर्ड हटाने के लिए केंद्र से संपर्क करें।",
+                      "We retain form answers, service, visit, payment and status records. Do not upload IDs. Contact the centre for correction or deletion requests.",
                     ),
                   ],
                 ].map(([label, body]) => (
