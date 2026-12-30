@@ -96,6 +96,7 @@ type Desk = {
   }[];
   email: string;
   role: Role;
+  storage?: { used: number; capacity: number };
   cases: Case[];
   staff: Member[];
   rates: Rate[];
@@ -603,6 +604,28 @@ export default function Staff({
                 {nav("guides", <BookOpen />, t("सेवा सूचना", "Service notices"))}
                 {nav("members", <UsersRound />, t("टीम", "Team"))}
               </div>
+              {page.section === "listings" && d.storage && (
+                <div className="desk-card desk-inline storageUsage">
+                  <strong>{t("दस्तावेज़ संग्रह", "Document storage")}</strong>
+                  <progress
+                    aria-label={t("उपयोग", "Used")}
+                    max={d.storage.capacity}
+                    value={d.storage.used}
+                  />
+                  <span>
+                    {Math.ceil(d.storage.used / 1e6)} MB /{" "}
+                    {d.storage.capacity / 1e9} GB
+                  </span>
+                  {d.storage.used >= d.storage.capacity * 0.8 && (
+                    <strong role="alert">
+                      {t(
+                        "जगह कम है। लंबित दस्तावेज़ों की जाँच करें।",
+                        "Space is low. Review outstanding documents.",
+                      )}
+                    </strong>
+                  )}
+                </div>
+              )}
               {page.section === "profile" && (
                 <>
                   {reminder}

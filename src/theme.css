@@ -1081,3 +1081,17 @@ footer {
     display: none !important;
   }
 }
+
+.scanPages {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block: 0.5rem;
+}
+.scanPages button:disabled {
+  opacity: 0.45;
+}
+.scans .scanPages + img {
+  max-height: 360px;
+}

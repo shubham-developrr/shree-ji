@@ -6,7 +6,7 @@ This Hindi-first Astro and React portal offers English translations and guidance
 
 ## Run the training demo
 
-Use Node.js 22.19 or later and npm from the repository root. Leave Neon and UPI variables unset. No `.env` file or hosted account is needed.
+Use Node.js 24.24.0 and npm from the repository root. Leave Neon and UPI variables unset. No `.env` file or hosted account is needed.
 
 ```sh
 npm ci
@@ -25,12 +25,13 @@ Run `npm run check`, `npm test` and `npm run build` before release. Stop the dev
 
 ## Host on Neon and Render
 
-Use a dedicated [Neon Free](https://neon.com/pricing) project in AWS Singapore and one [Render Free web service](https://render.com/docs/free) in Singapore. Both the site and its API run in the same Node process. The server applies [the schema](backend/schema.sql) in a transaction at startup. All staff and citizen data is stored in PostgreSQL. The browser never receives the database credentials.
+Use a dedicated [Neon Free](https://neon.com/pricing) project in AWS Singapore and one [Render Free web service](https://render.com/docs/free) in Singapore. Both the site and its API run in the same Node process. The server applies [the schema](backend/schema.sql) in a transaction at startup. PostgreSQL holds case records. Encrypted documents use a private Neon Object Storage bucket in the same project. The browser never receives the database credentials.
 
 1. Select the GitHub branch `shreeji-portal` in Render, Node runtime, Free instance, build `npm ci --include=dev && npm run build`, start `npm start`, health check `/healthz`. Leave paid features and automatic deploys off. Use a workspace without a payment method.
 2. On a private local terminal in this repository run `npm run staff -- your-email@example.org` with the actual owner's email. Enrol the QR in the owner's authenticator app and store the generated password in a password manager. The command puts the account array in a new ignored file in `.local-staff/`. Treat that file as a secret. Keep it outside of shared folders and never send it in chat.
 3. Set these private variables in Render. Never add them to the repository or a frontend variable.
    - `STAFF_USERS` holds the JSON array from step 2. The first account becomes owner only when there are no members. For another employee, generate their credentials in private, append their account object to the same array and give them a role in Team. Disable their role before removing an account. Staff sessions expire after 15 idle minutes or on service restart.
+   - Set `NODE_VERSION=24.24.0`. Create the private `shreeji-documents` bucket. Set `SCAN_ENDPOINT` to the branch's Singapore S3 endpoint, `SCAN_ACCESS_KEY` to its storage token ID and `SCAN_SECRET` to the S3 secret. Scope the credential to storage read/write. Startup checks a random test object with put, get and delete.
    - `DATABASE_URL` holds the direct Neon PostgreSQL connection string for the dedicated database owner. The server verifies the TLS certificate.
    - `TRACKING_SECRET` holds a permanent random secret of at least 32 bytes. Keep an encrypted backup. Changing it invalidates tracking codes.
    - `SITE_ORIGIN` defaults to Render's external URL. Override it only for a custom HTTPS origin without a trailing slash.
@@ -65,9 +66,9 @@ Collect only essential details. Never request passwords, OTPs, government ID num
 
 Use Services → Document uploads for any active application service. Set up to five bilingual labels and mark each required or optional. These are independent of the list of originals to bring. No uploads are enabled initially. Publish only after confirming the centre can collect and process the requested scans in Singapore. Exclude ID cards, Aadhaar and banking information.
 
-Only JPG and PNG photos up to 8 MiB each are accepted by the browser. They are resized locally and submitted as JPEG. The server limits decoded pixels, re-encodes images without metadata and encrypts each with AES-256-GCM using a key derived from TRACKING_SECRET with HKDF. Changing that secret makes retained images unreadable. No public file links are generated. Encoded ciphertext is capped at 90 MiB across the portal. If full, intake with attachments stops. Monitor total database usage separately.
+Applicants can choose JPG, PNG or unlocked PDF files up to 8 MiB each, eight pages per PDF and ten pages per application. PDF.js renders pages locally and sends only JPEG previews. Originals, interactive content and digital signatures are not retained. Verify originals separately when needed. The server limits decoded pixels, re-encodes images without metadata and encrypts each with AES-256-GCM using a key derived from TRACKING_SECRET with HKDF. Changing that secret makes retained images unreadable. No public file links are generated. Hosted uploads use a 4 GB application budget within the project's 5 GB free storage. Settings → Services shows active and pending bytes. The cap stops new attachments before the allowance is reached. Old inline records remain accessible until expiry. Local training retains its 90 MiB limit.
 
-The owner assigns cases with uploads. Only the owner and assigned operator can open scans. Views and decisions are audited. Verify the image or request the original via tracking and verify it in person. Required documents block filing or completion until verified. Access expires after seven days. Expired rows are purged on subsequent configuration, intake, desk or image requests. Closure deletes the files immediately from the active database. Provider backup history may persist. Document names and decisions remain in the case history.
+The owner assigns cases with uploads. Only the owner and assigned operator can open scans. Views and decisions are audited. Verify the image or request the original via tracking and verify it in person. Required documents block filing or completion until verified. Access expires after seven days. Expired rows are purged on subsequent configuration, intake, desk or image requests. Closure revokes access immediately. Cleanup of queued objects runs on traffic, including after stage changes. Failed writes are queued for removal after 15 minutes. On an idle server, cleanup resumes with the next requests. Provider backup history may persist. Document names and decisions remain in the case history.
 
 ## Operating checklist
 

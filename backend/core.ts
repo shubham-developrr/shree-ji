@@ -94,7 +94,8 @@ export async function handle(
   const result = await run(a, p, actor, client);
   if (a === "viewScan" && result.encrypted) {
     try {
-      return { image: unseal(result.encrypted, secret, p.ref, p.index) };
+      const pages = unseal(result.encrypted, secret, p.ref, p.index);
+      return pages.length === 1 ? { image: pages[0] } : { pages };
     } catch {
       return { error: "documents" };
     }

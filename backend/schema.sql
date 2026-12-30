@@ -5,6 +5,15 @@ create table if not exists centre.website(key text primary key, version integer 
 create table if not exists centre.members(email text primary key, role text not null check(role in ('owner','operator','cashier','disabled')));
 create table if not exists centre.cases(ref text primary key, request_id uuid unique not null, verifier text not null, item jsonb not null, rotated boolean default false);
 create table if not exists centre.scans(ref text references centre.cases, idx integer, encrypted text not null, expires timestamptz not null, primary key(ref,idx));
+create table if not exists centre.scan_objects(object_key text primary key,bytes integer not null check(bytes>0),due timestamptz not null default now()+interval '15 minutes');
+revoke all on centre.scan_objects from public;
+create index if not exists scan_due on centre.scan_objects(due);
+create or replace function centre.retire_scan() returns trigger language plpgsql as $$
+begin
+ update centre.scan_objects set due=now() where object_key=old.encrypted;
+ return old;
+end;$$;
+create or replace trigger retire_scan after delete on centre.scans for each row execute function centre.retire_scan();
 create index if not exists scan_expiry on centre.scans(expires);
 revoke all on centre.scans from public;
 create table if not exists centre.rates(service text primary key, amount integer not null check(amount between 0 and 100000), until date not null);
@@ -87,7 +96,7 @@ begin
      if attachments->>idx is null and field->>'required'='true' then return '{"error":"documents"}';end if;
      scans:=scans||jsonb_build_array(field||jsonb_build_object('status',case when attachments->>idx is null then 'omitted' else 'pending' end));
    end loop;
-   if scans<>'[]' and (select coalesce(sum(octet_length(encrypted)),0) from centre.scans)+octet_length(attachments::text)>94371840 then return '{"error":"capacity"}';end if;
+   if scans<>'[]' and not exists(select from jsonb_array_elements_text(attachments) f where f like 'scan/%') and (select coalesce(sum(octet_length(encrypted)),0) from centre.scans)+octet_length(attachments::text)>94371840 then return '{"error":"capacity"}';end if;
    if custom then
      form:=listing->'form';
      if form->>'enabled' is distinct from 'true' then return '{"error":"invalid"}';end if;

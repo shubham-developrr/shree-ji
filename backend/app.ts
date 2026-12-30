@@ -48,7 +48,7 @@ export function makeApp(opts: Options) {
   app.post(
     "/api/intake",
     rateLimit({ windowMs: 600000, limit: 15 }),
-    express.json({ limit: "3300kb", inflate: false }),
+    express.json({ limit: "6600kb", inflate: false }),
     (req, res, next) => {
       if (
         req.body?.action !== "create" ||

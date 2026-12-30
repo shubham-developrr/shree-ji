@@ -106,7 +106,9 @@ export async function request(t: T, action: string, payload: any = {}) {
         headers,
         body: JSON.stringify({ action, payload }),
         cache: "no-store",
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(
+          action === "create" && payload.files ? 45000 : 15000,
+        ),
       },
     );
     result = await res.json();

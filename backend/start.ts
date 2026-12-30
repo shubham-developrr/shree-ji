@@ -1,3 +1,4 @@
+import { bucket, checkBucket, hostedRPC } from "./storage.ts";
 import postgres from "postgres";
 import { readFileSync } from "node:fs";
 import { makeApp } from "./app.ts";
@@ -44,6 +45,9 @@ async function start() {
     await tx.unsafe(readFileSync("backend/schema.sql", "utf8")).simple();
     await tx`insert into centre.members(email,role) select ${accounts[0].email},'owner' where not exists(select from centre.members)`;
   });
+  const storage = bucket(env);
+  await checkBucket(storage);
+  console.log("Private storage write, read and cleanup passed");
   const app = makeApp({
     origin,
     accounts,
@@ -54,10 +58,7 @@ async function start() {
         await sql`insert into centre.last_login(email,step) select email,${step} from centre.members where email=${email} and role<>'disabled' on conflict(email) do update set step=excluded.step where centre.last_login.step<excluded.step returning email`;
       return result.length === 1;
     },
-    run: async (a, p, actor, client) =>
-      (
-        await sql`select public.centre_action(${a},${sql.json(p as postgres.JSONValue)}::jsonb,${actor},${client}) as r`
-      )[0].r,
+    run: hostedRPC(sql, storage),
   });
   app.listen(Number(env.PORT || 10000), "0.0.0.0", () =>
     console.log("Shreeji server ready"),

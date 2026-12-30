@@ -124,6 +124,7 @@ function ServiceRequest({
   const [consent, setConsent] = useState(false);
   const [slip, setSlip] = useState<Slip | "cleared" | null>(null);
   const [idleWarning, setIdleWarning] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const submitting = useRef(false);
@@ -203,7 +204,7 @@ function ServiceRequest({
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected && !form) return;
+    if (converting || (!selected && !form)) return;
     if (form && form.fields.some((f, i) => f.required && !answers[i].trim())) {
       setError(
         t("सभी अनिवार्य प्रश्नों के उत्तर दें।", "Complete all required fields."),
@@ -779,6 +780,7 @@ function ServiceRequest({
                 )}
                 {!!requirements.length && (
                   <Uploads
+                    onBusy={setConverting}
                     items={requirements}
                     t={t}
                     files={files}
@@ -800,7 +802,11 @@ function ServiceRequest({
                     {error}
                   </p>
                 )}
-                <button type="submit" className="rq-button rq-wide">
+                <button
+                  type="submit"
+                  disabled={converting}
+                  className="rq-button rq-wide"
+                >
                   {t("अनुरोध जाँचें", "Review request")}
                   <ArrowRight />
                 </button>

@@ -129,7 +129,7 @@ export async function validatePublish(raw: unknown) {
     .object({
       key: text(32),
       version: z.number().int().nonnegative(),
-      value: z.record(z.unknown()),
+      value: z.record(z.string(),z.unknown()),
       picture: z.string().optional(),
     })
     .strict()

@@ -98,8 +98,46 @@ async function convert(file: File) {
     image.close();
   }
 }
-export type Files = (string | null)[];
+export type Files = (string[] | null)[];
+function Pager({
+  pages,
+  t,
+  render,
+}: {
+  pages: string[];
+  t: Translate;
+  render: (image: string) => React.ReactNode;
+}) {
+  const [index, select] = useState(0);
+  return (
+    <>
+      {pages.length > 1 && (
+        <div className="scanPages">
+          <button
+            type="button"
+            disabled={!index}
+            onClick={() => select(index - 1)}
+          >
+            {t("पिछला", "Previous")}
+          </button>
+          <span aria-live="polite">
+            {t("पृष्ठ", "Page")} {index + 1} / {pages.length}
+          </span>
+          <button
+            type="button"
+            disabled={index === pages.length - 1}
+            onClick={() => select(index + 1)}
+          >
+            {t("अगला", "Next")}
+          </button>
+        </div>
+      )}
+      {render(pages[index])}
+    </>
+  );
+}
 export function Uploads({
+  onBusy,
   items,
   t,
   files,
@@ -107,6 +145,7 @@ export function Uploads({
 }: {
   items: Requirement[];
   t: Translate;
+  onBusy: (state: boolean) => void;
   files: Files;
   set: (files: Files) => void;
 }) {
@@ -117,8 +156,8 @@ export function Uploads({
       <legend>{t("दस्तावेज़ अपलोड", "Document uploads")}</legend>
       <small>
         {t(
-          "JPG या PNG, प्रति फ़ाइल 8 MB तक। आधार, पहचान पत्र या बैंक विवरण न भेजें।",
-          "JPG or PNG up to 8 MB each. Do not send Aadhaar, IDs or bank details.",
+          "JPG, PNG या PDF, प्रति फ़ाइल 8 MB तक। प्रति PDF अधिकतम 8 पृष्ठ, पूरे आवेदन में 10 पृष्ठ। केवल पृष्ठों की तस्वीरें भेजी जाएँगी। आधार, पहचान पत्र या बैंक विवरण न भेजें।",
+          "JPG, PNG or PDF up to 8 MB each. Up to 8 pages per PDF and 10 pages total. Only page images are sent. Do not send Aadhaar, IDs or bank details.",
         )}
       </small>
       {items.map((d, i) => (
@@ -131,21 +170,30 @@ export function Uploads({
                 type="file"
                 required={d.required}
                 disabled={busy}
-                accept="image/jpeg,image/png"
+                accept="image/jpeg,image/png,application/pdf,.pdf"
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
                   e.target.value = "";
                   if (!file) return;
                   wait(true);
+                  onBusy(true);
                   fail(false);
                   try {
                     const next = [...files];
-                    next[i] = await convert(file);
+                    const left =
+                      10 - files.reduce((n, f) => n + (f?.length ?? 0), 0);
+                    if (!left || file.size > 8 * 1024 * 1024) throw Error();
+                    next[i] =
+                      file.type === "application/pdf" ||
+                      /\.pdf$/i.test(file.name)
+                        ? await (await import("./pdf")).rasterize(file, left)
+                        : [await convert(file)];
                     set(next);
                   } catch {
                     fail(true);
                   } finally {
                     wait(false);
+                    onBusy(false);
                   }
                 }}
               />
@@ -153,9 +201,15 @@ export function Uploads({
           </label>
           {files[i] && (
             <div>
-              <img
-                alt={t(...d.label)}
-                src={"data:image/jpeg;base64," + files[i]}
+              <Pager
+                t={t}
+                pages={files[i]!}
+                render={(image) => (
+                  <img
+                    alt={t(...d.label)}
+                    src={"data:image/jpeg;base64," + image}
+                  />
+                )}
               />
               <button
                 type="button"
@@ -169,13 +223,13 @@ export function Uploads({
         </div>
       ))}
       {busy && (
-        <p role="status">{t("फ़ोटो तैयार हो रही है…", "Preparing image…")}</p>
+        <p role="status">{t("दस्तावेज़ तैयार हो रहा है…", "Preparing document…")}</p>
       )}
       {error && (
         <p role="alert">
           {t(
-            "छोटी और साफ़ JPG या PNG फ़ोटो चुनें।",
-            "Choose a smaller, clear JPG or PNG.",
+            "फ़ाइल और पृष्ठ सीमा जाँचें। बिना पासवर्ड की PDF, JPG या PNG चुनें।",
+            "Check the file and page limits. Choose an unlocked PDF, JPG or PNG.",
           )}
         </p>
       )}
@@ -204,7 +258,7 @@ export function ReviewScans({
   expires: string;
 }) {
   const [zoom, enlarge] = useState(false);
-  const [preview, show] = useState<{ index: number; image: string } | null>(
+  const [preview, show] = useState<{ index: number; pages: string[] } | null>(
     null,
   );
   const [error, fail] = useState(false);
@@ -283,7 +337,7 @@ export function ReviewScans({
                     try {
                       const result = await api("viewScan", { ref: id, index });
                       if (n === request.current && !document.hidden)
-                        show({ index, image: result.image });
+                        show({ index, pages: result.pages ?? [result.image] });
                     } catch {
                       fail(true);
                     }
@@ -303,13 +357,19 @@ export function ReviewScans({
                   >
                     {zoom ? t("पूरा देखें", "Fit image") : t("बड़ा करें", "Zoom in")}
                   </button>
-                  <div className="scanFrame" tabIndex={0}>
-                    <img
-                      className={zoom ? "expanded" : ""}
-                      alt={t(...d.label)}
-                      src={"data:image/jpeg;base64," + preview.image}
-                    />
-                  </div>
+                  <Pager
+                    pages={preview.pages}
+                    t={t}
+                    render={(image) => (
+                      <div className="scanFrame" tabIndex={0}>
+                        <img
+                          className={zoom ? "expanded" : ""}
+                          alt={t(...d.label)}
+                          src={"data:image/jpeg;base64," + image}
+                        />
+                      </div>
+                    )}
+                  />
                 </>
               )}
               <div className="desk-inline">

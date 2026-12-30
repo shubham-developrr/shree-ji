@@ -26,32 +26,45 @@
   },
   "homepage": "https://github.com/shaileshchauhan125/shree-ji#readme",
   "dependencies": {
-    "@astrojs/react": "^4.4.2",
+    "@astrojs/react": "^7.1.11",
+    "@aws-sdk/client-s3": "^3.1199.0",
     "@electric-sql/pglite": "^0.6.4",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/noto-sans-devanagari": "^6.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "astro": "^5.18.2",
+    "astro": "^7.5.5",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "lucide-react": "^1.97.0",
     "otpauth": "^9.6.0",
+    "pdfjs-dist": "^6.5.438",
     "postgres": "^4.4.0",
     "prettier": "^3.10.3",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.18",
     "typescript": "^5.9.3",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "private": true,
   "devDependencies": {
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
     "@types/qrcode": "^1.5.6"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0",
+      "domutils": "4.1.2"
+    }
+  },
+  "engines": {
+    "node": ">=24.24.0 <25"
   }
 }
