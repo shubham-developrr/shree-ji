@@ -1,3 +1,4 @@
+import { brevo } from "./email.ts";
 import { dispatcher, identity } from "./push.ts";
 import { bucket, checkBucket, hostedRPC } from "./storage.ts";
 import postgres from "postgres";
@@ -52,9 +53,11 @@ async function start() {
   let alerts;
   try {
     const pushKeys = await identity(sql, secret);
+    const mail = brevo(sql, origin, env);
     alerts = {
+      mail,
       publicKey: pushKeys.publicKey,
-      wake: dispatcher(sql, secret, origin, pushKeys),
+      wake: dispatcher(sql, secret, origin, pushKeys, mail),
     };
   } catch {
     console.warn("Push notifications unavailable. Tracking remains enabled.");

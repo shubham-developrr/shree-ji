@@ -6,12 +6,9 @@ import {
   randomBytes,
   ECDH,
 } from "node:crypto";
+import type { Mailer } from "./email.ts";
 import type postgres from "postgres";
-import {
-  generateVAPIDKeys,
-  sendNotification,
-  type PushSubscription,
-} from "web-push";
+import { generateVAPIDKeys, sendNotification } from "web-push";
 
 // Never forward an arbitrary browser-provided URL. Accept only push service paths.
 function allowed(endpoint: unknown): endpoint is string {
@@ -28,7 +25,7 @@ function key(secret: string) {
     hkdfSync("sha256", secret, "centre.push.v1", "private", 32),
   );
 }
-function seal(value: unknown, secret: string, context: string) {
+export function seal(value: unknown, secret: string, context: string) {
   const nonce = randomBytes(12),
     cipher = createCipheriv("aes-256-gcm", key(secret), nonce);
   cipher.setAAD(Buffer.from(context));
@@ -104,7 +101,9 @@ export async function drain(
   subject: string,
   keys: Keys,
   send: typeof sendNotification = sendNotification,
+  mail?: Mailer,
 ) {
+  await sql`delete from centre.email_pending where expires<=now()`;
   await sql`delete from centre.push_devices where expires<=now()`;
   await sql`delete from centre.push_queue where until_at<=now() or tries>=5`;
   // Short lease permits recovery after a server restart. Never hold SQL locks over HTTP.
@@ -118,21 +117,22 @@ export async function drain(
       await sql`select d.sealed,d.lang from centre.push_devices d join centre.push_queue q using(ref,device) where q.id=${job.id} and d.expires>now()`;
     if (!target) continue;
     try {
-      const sub: PushSubscription = open(
-        target.sealed,
-        secret,
-        job.ref + ":" + job.device,
-      );
-      if (!allowed(sub.endpoint)) throw Error();
+      const sub = open(target.sealed, secret, job.ref + ":" + job.device);
+
       const ttl = Math.floor(
         (new Date(job.until_at).getTime() - Date.now()) / 1000,
       );
-      if (ttl > 0)
+      if (ttl > 0 && job.device === "email") {
+        if (!mail) throw Error();
+        await mail(sub.email, target.lang, job.kind);
+      } else if (ttl > 0) {
+        if (!allowed(sub.endpoint)) throw Error();
         await send(sub, JSON.stringify({ kind: job.kind, lang: target.lang }), {
           TTL: ttl,
           timeout: 6000,
           vapidDetails: { ...keys, subject },
         });
+      }
       await sql`delete from centre.push_queue where id=${job.id}`;
       if (job.kind === "closed")
         await sql`delete from centre.push_devices where ref=${job.ref} and device=${job.device}`;
@@ -141,14 +141,14 @@ export async function drain(
         await sql`delete from centre.push_devices where ref=${job.ref} and device=${job.device} and sealed=${target.sealed}`;
       else {
         console.warn(
-          "Push delivery unavailable. Retrying within the delivery window.",
+          "Notification delivery unavailable. Retrying within the delivery window.",
         );
         await sql`update centre.push_queue set due=now()+interval '1 minute' * power(2,tries) where id=${job.id}`;
       }
     }
   }
   const [next] =
-    await sql`select least((select min(due) from centre.push_queue),(select min(expires) from centre.push_devices)) as wake`;
+    await sql`select least((select min(expires) from centre.email_pending),(select min(due) from centre.push_queue),(select min(expires) from centre.push_devices)) as wake`;
   return next.wake ? new Date(next.wake).getTime() : null;
 }
 export function dispatcher(
@@ -156,6 +156,7 @@ export function dispatcher(
   secret: string,
   subject: string,
   keys: Keys,
+  mail?: Mailer,
 ) {
   let busy = false,
     pending = false,
@@ -167,7 +168,7 @@ export function dispatcher(
       return;
     }
     busy = true;
-    void drain(sql, secret, subject, keys)
+    void drain(sql, secret, subject, keys, sendNotification, mail)
       .catch(() => {
         console.warn("Notification queue will retry.");
         return Date.now() + 60000;

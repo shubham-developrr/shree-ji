@@ -6,7 +6,11 @@ import { authenticate, type Account } from "./auth.ts";
 import { handle } from "./core.ts";
 type Options = {
   origin: string;
-  alerts?: { publicKey: string; wake: () => void };
+  alerts?: {
+    publicKey: string;
+    wake: () => void;
+    mail?: Parameters<typeof handle>[6];
+  };
   accounts: Account[];
   secret: string;
   upi: boolean;
@@ -126,13 +130,22 @@ export function makeApp(opts: Options) {
       opts.secret,
       opts.upi,
       opts.run,
+      opts.alerts?.mail,
     );
     if (
       !result.error &&
-      ["alerts", "stage", "reviewScan", "appointment", "rotate"].includes(
-        action,
-      ) &&
-      !(action === "alerts" && req.body?.payload?.mode === "check")
+      [
+        "email",
+        "alerts",
+        "stage",
+        "reviewScan",
+        "appointment",
+        "rotate",
+      ].includes(action) &&
+      !(
+        ["alerts", "email"].includes(action) &&
+        req.body?.payload?.mode === "check"
+      )
     )
       opts.alerts?.wake();
     if (Buffer.isBuffer(result.pdf)) {

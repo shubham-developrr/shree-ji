@@ -30,6 +30,10 @@ create table if not exists centre.push_identity(singleton boolean primary key ch
 create table if not exists centre.push_devices(
  ref text references centre.cases(ref) on delete cascade, device text, sealed text not null,
  lang text not null check(lang in ('hi','en')), expires timestamptz not null, primary key(ref,device));
+create table if not exists centre.email_pending(
+ ref text primary key references centre.cases(ref) on delete cascade, proof text not null,
+ sealed text not null, lang text not null, expires timestamptz not null, attempts int not null default 0);
+revoke all on centre.email_pending from public;
 create table if not exists centre.push_queue(
  id bigint generated always as identity primary key, ref text not null, device text not null,
  kind text not null, due timestamptz not null, until_at timestamptz not null, tries int not null default 0,
@@ -95,7 +99,7 @@ begin
  select coalesce(jsonb_agg(to_jsonb(z)),'[]') into price_list from rates z where until>=d;
  return jsonb_build_object('site',site,'rates',price_list,'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g where expires>=d or paused),'[]'));
  end if;
- if a in ('create','track','report','ticket','appointment','alerts') then
+ if a in ('create','track','report','ticket','appointment','alerts','email') then
    delete from limits where expires<now();
    insert into limits values(client_id||a,now()+interval '10 minutes',1)
     on conflict(k) do update set hits=limits.hits+1 returning hits into n;
@@ -207,10 +211,40 @@ begin
    insert into audit(actor,action,ref) values(coalesce(who,'citizen'),'new',r);
    return jsonb_build_object('ref',r,'amount',fee,'slot',slot);
  end if;
- if a in ('track','report','ticket','appointment','alerts') then
+ if a in ('track','report','ticket','appointment','alerts','email') then
    select item into c from cases where ref=r and verifier=p->>'digest' for update;
    if not found then return '{"error":"access"}';end if;
-   if a='alerts' then
+   if a='email' then
+     delete from email_pending where expires<=now();
+     delete from push_devices where ref=r and device='email' and expires<=now();
+     if p->>'mode'='off' then
+       delete from email_pending where ref=r;
+       delete from push_devices where ref=r and device='email';
+     elsif p->>'mode' in ('start','verify') then
+       if c->>'stage' in ('cancelled','rejected','delivered') or exists(select from push_devices where ref=r and device='email') then return '{"error":"transition"}';end if;
+       if p->>'mode'='start' then
+         insert into limits values('mail-ip:'||client_id,now()+interval '1 hour',1)
+           on conflict(k) do update set hits=limits.hits+1 returning hits into n;
+         if n>10 then return '{"error":"limit"}';end if;
+         insert into limits values('mail-ref:'||r,now()+interval '1 hour',1)
+           on conflict(k) do update set hits=limits.hits+1 returning hits into n;
+         if n>3 then return '{"error":"limit"}';end if;
+         insert into limits values('mail-to:'||(p->>'addressKey'),now()+interval '1 hour',1)
+           on conflict(k) do update set hits=limits.hits+1 returning hits into n;
+         if n>4 then return '{"error":"limit"}';end if;
+         delete from email_pending where ref=r;
+         insert into email_pending(ref,proof,sealed,lang,expires) values(r,p->>'proof',p->>'sealed',p->>'lang',now()+interval '10 minutes');
+       else
+         update email_pending set attempts=attempts+1 where ref=r and attempts<5 returning proof into v;
+         if not found or v is distinct from p->>'proof' then return '{"error":"emailPin"}';end if;
+         insert into push_devices select ref,'email',sealed,lang,now()+interval '90 days' from email_pending where ref=r;
+         delete from email_pending where ref=r;
+         perform centre.notify_request(r,'reminder',c->>'slot','email');
+       end if;
+     end if;
+     return jsonb_build_object('enabled',exists(select from push_devices where ref=r and device='email'),
+       'pending',exists(select from email_pending where ref=r and attempts<5));
+   elsif a='alerts' then
      v:=p->>'device';
      if v is null or v !~ '^[0-9a-f]{64}$' then return '{"error":"invalid"}';end if;
      delete from push_devices where ref=r and expires<=now();
@@ -218,7 +252,7 @@ begin
        delete from push_devices where ref=r and device=v;
      elsif p->>'mode'='on' then
        if c->>'stage' in ('cancelled','rejected','delivered') then return '{"error":"transition"}';end if;
-       if (select count(*) from push_devices where ref=r and device<>v)>=3 then return '{"error":"limit"}';end if;
+       if (select count(*) from push_devices where ref=r and device<>v and device<>'email')>=3 then return '{"error":"limit"}';end if;
        insert into push_devices values(r,v,p->>'sealed',p->>'lang',now()+interval '90 days')
        on conflict(ref,device) do update set sealed=excluded.sealed,lang=excluded.lang,expires=excluded.expires;
        perform centre.notify_request(r,'reminder',c->>'slot',v);
@@ -315,7 +349,7 @@ begin
     p:=jsonb_build_object('date',v,'previous',p->>'previous');
   elsif a in ('rotate','resolve','stage') and (rights='owner' or (rights='operator' and c->>'assigned'=who)) then
 
-    if a='rotate' then delete from push_devices where ref=r;update cases set verifier=p->>'digest',rotated=true where ref=r;
+    if a='rotate' then delete from email_pending where ref=r;delete from push_devices where ref=r;update cases set verifier=p->>'digest',rotated=true where ref=r;
     elsif a='resolve' then update tickets set resolved=true where ref=r and (p->>'topic' is null or topic=p->>'topic');
     elsif c ? 'steps' then
       if c->>'stage' not in ('new','review') or (p->>'seq') is distinct from (c->>'seq') then return '{"error":"transition"}';end if;
@@ -366,6 +400,7 @@ begin
   if a='stage' then
     if dest in ('cancelled','rejected','delivered') then
       c:=c-'followUp';
+      delete from email_pending where ref=r;
       perform centre.notify_request(r,'closed');
       update push_devices set expires=least(expires,now()+interval '24 hours') where ref=r;
     else

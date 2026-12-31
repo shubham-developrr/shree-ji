@@ -11,6 +11,156 @@ type Props = {
   t: (h: string, e: string) => string;
   api: (a: string, p: any) => Promise<any>;
 };
+function EmailAlerts({ request, code, t, api }: Props) {
+  const [state, set] = useState<{
+    available: boolean;
+    enabled: boolean;
+    pending: boolean;
+  }>();
+  const [email, address] = useState("");
+  const [pin, enter] = useState("");
+  const [pending, busy] = useState(false);
+  const [message, note] = useState("");
+  useEffect(() => {
+    let alive = true;
+    api("email", { ref: request, code, mode: "check" })
+      .then((s) => {
+        if (alive) set(s);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [request, code, api]);
+  async function change(mode: "start" | "off" | "verify") {
+    busy(true);
+    note("");
+    try {
+      const result = await api("email", {
+        ref: request,
+        code,
+        mode,
+        lang: t("hi", "en"),
+        ...(mode === "start"
+          ? { email: email.trim(), consent: true }
+          : mode === "verify"
+            ? { pin }
+            : {}),
+      });
+      set(result);
+      address("");
+      enter("");
+      note(
+        mode === "start"
+          ? t(
+              "ईमेल भेजा गया। स्पैम फ़ोल्डर भी देखें।",
+              "Email sent. Check your spam folder too.",
+            )
+          : mode === "off"
+            ? t("ईमेल सूचनाएँ बंद हैं।", "Email alerts are off.")
+            : "",
+      );
+    } catch (e) {
+      note(e instanceof Error ? e.message : t("फिर कोशिश करें।", "Try again."));
+    } finally {
+      busy(false);
+    }
+  }
+  if (!state || (!state.available && !state.enabled)) return null;
+  return (
+    <div className="email-alerts">
+      <strong>{t("ईमेल सूचनाएँ", "Email alerts")}</strong>
+      {state.enabled ? (
+        <>
+          <p>
+            {state.available
+              ? t(
+                  "इस आवेदन के ईमेल अपडेट चालू हैं।",
+                  "Email alerts are on for this application.",
+                )
+              : t(
+                  "ईमेल सेवा अभी उपलब्ध नहीं है।",
+                  "Email delivery is temporarily unavailable.",
+                )}
+          </p>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => change("off")}
+          >
+            {t("ईमेल बंद करें", "Turn off email")}
+          </button>
+        </>
+      ) : state.pending ? (
+        <>
+          <label>
+            {t(
+              "ईमेल पर मिला 6 अंकों का कोड (10 मिनट तक मान्य)",
+              "6-digit code from your email (valid for 10 minutes)",
+            )}
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => enter(e.target.value.replace(/\D/g, ""))}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={pending || pin.length !== 6}
+            onClick={() => change("verify")}
+          >
+            {t("सत्यापित करें और ईमेल चालू करें", "Verify and enable email")}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => change("off")}
+          >
+            {t("रद्द करें या नया कोड लें", "Cancel or request a new code")}
+          </button>
+        </>
+      ) : (
+        <details>
+          <summary>
+            {t(
+              "बिना ब्राउज़र अनुमति के ईमेल पर अपडेट पाएँ",
+              "Get updates by email without browser permission",
+            )}
+          </summary>
+          <p>
+            {t(
+              "आवेदन, कागज़ात और मुलाकात की सूचनाओं के लिए अपना ईमेल सत्यापित करें। कोड माँगने पर आपका पता ईमेल भेजने के लिए Brevo से साझा होगा। सत्यापन के बाद पता एन्क्रिप्ट करके अधिकतम 90 दिन रखा जाएगा। स्थिति पेज से कभी भी बंद करें।",
+              "Verify your address for application, document and visit alerts. Requesting a code shares your address with Brevo for delivery. Verified addresses are encrypted for up to 90 days. Turn off anytime in tracking.",
+            )}
+          </p>
+          <label>
+            {t("आपका निजी ईमेल", "Your personal email")}
+            <input
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              value={email}
+              onChange={(e) => address(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={pending || !email.trim()}
+            onClick={() => change("start")}
+          >
+            {t("सहमति दें और कोड मँगाएँ", "Agree and send code")}
+          </button>
+        </details>
+      )}
+      <small role="status">
+        {pending ? t("कृपया प्रतीक्षा करें…", "Please wait…") : message}
+      </small>
+    </div>
+  );
+}
+
 export default function Alerts({ request, code, slot, closed, t, api }: Props) {
   const [state, set] = useState<
     "checking" | "off" | "on" | "unsupported" | "denied" | "error"
@@ -130,8 +280,8 @@ export default function Alerts({ request, code, slot, closed, t, api }: Props) {
         <p>
           {state === "denied"
             ? t(
-                "सूचनाएँ अवरुद्ध हैं। ब्राउज़र की सेटिंग में अनुमति दें और पेज फिर खोलें।",
-                "Notifications blocked. Allow them in browser settings and reopen this page.",
+                "ब्राउज़र सूचनाएँ अवरुद्ध हैं। ब्राउज़र की सेटिंग में अनुमति दें और पेज फिर खोलें।",
+                "Browser notifications blocked. Allow them in browser settings and reopen this page.",
               )
             : t(
                 "इस समय ब्राउज़र सूचनाएँ उपलब्ध नहीं हैं। स्थिति पेज पर अपडेट देखें। iPhone पर साइट होम स्क्रीन में जोड़कर वहाँ से खोलें।",
@@ -154,8 +304,8 @@ export default function Alerts({ request, code, slot, closed, t, api }: Props) {
             {pending || state === "checking"
               ? "…"
               : state === "on"
-                ? t("सूचनाएँ बंद करें", "Turn off alerts")
-                : t("सूचनाएँ चालू करें", "Enable alerts")}
+                ? t("ब्राउज़र सूचनाएँ बंद करें", "Turn off browser alerts")
+                : t("ब्राउज़र सूचनाएँ चालू करें", "Enable browser alerts")}
           </button>
           <small>
             {t(
@@ -166,6 +316,7 @@ export default function Alerts({ request, code, slot, closed, t, api }: Props) {
         </>
       )}
       {message && <p role="status">{message}</p>}
+      <EmailAlerts key={request} {...{ request, code, t, api }} />
       {future && (
         <>
           <button type="button" onClick={download}>

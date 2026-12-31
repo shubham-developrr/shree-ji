@@ -35,6 +35,14 @@ export function endSession() {
 }
 export async function request(t: T, action: string, payload: any = {}) {
   const errors: Record<string, string> = {
+    emailPin: t(
+      "ईमेल कोड गलत है या समय समाप्त हो गया है। नया कोड माँगें।",
+      "Incorrect or expired email code. Try again or request a new code.",
+    ),
+    emailFailed: t(
+      "ईमेल नहीं भेजा जा सका। बाद में फिर प्रयास करें।",
+      "Email could not be sent. Try again later.",
+    ),
     travelDate: t(
       "नई यात्रा के लिए आज या आगे की तारीख चुनें। वापसी पहले नहीं हो सकती।",
       "New journeys must start today or later. Return cannot precede departure.",

@@ -11,6 +11,7 @@ import {
   type sendNotification,
 } from "web-push";
 import { handle } from "../backend/core.ts";
+import { brevo } from "../backend/email.ts";
 import { identity, drain } from "../backend/push.ts";
 import { sampleAnswers } from "./intake.ts";
 import { calendar, visitTime } from "../src/calendar.ts";
@@ -49,6 +50,16 @@ test("Opt-in push, private payloads, document alerts, delivery retries and visit
       origin = "https://example.invalid";
     const keys = await identity(sql, secret);
     assert.deepEqual(await identity(sql, secret), keys);
+    const emails: { to: string; lang: string; kind: string; pin?: string }[] =
+      [];
+    const mail = async (
+      to: string,
+      lang: string,
+      kind: string,
+      pin?: string,
+    ) => {
+      emails.push({ to, lang, kind, pin });
+    };
     const api = (action: string, payload: any, staff = false) =>
       handle(
         { action, payload },
@@ -63,6 +74,7 @@ test("Opt-in push, private payloads, document alerts, delivery retries and visit
               [a, JSON.stringify(p), actor, ip],
             )
           ).rows[0].r,
+        mail,
       );
     const slot = visitDays()[2] + "/10";
     const slip = await api("create", {
@@ -119,6 +131,94 @@ test("Opt-in push, private payloads, document alerts, delivery retries and visit
       return { statusCode: 201, body: "", headers: {} };
     };
     const send = () => drain(sql, secret, origin, keys, mock);
+    const email = (mode: string, extra = {}) =>
+      api("email", { ref: slip.ref, code: slip.code, mode, ...extra });
+    const signup = { email: "test@example.invalid", consent: true };
+    assert.equal(
+      (await email("start", { ...signup, code: "" })).error,
+      "access",
+    );
+    assert.equal(
+      (await email("start", { ...signup, consent: false })).error,
+      "invalid",
+    );
+    assert.equal(
+      (await email("start", { ...signup, email: "bad\\naddr" })).error,
+      "invalid",
+    );
+    assert.equal(emails.length, 0);
+    assert.equal((await email("start", signup)).pending, true);
+    assert.equal(emails[0].kind, "verify");
+    const pin = emails[0].pin;
+    assert.match(pin!, /^\d{6}$/);
+    assert.equal((await email("verify", { pin: "000000" })).error, "emailPin");
+    assert.equal((await email("check")).enabled, false);
+    assert.equal((await queue()).length, 1);
+    assert.equal((await email("verify", { pin })).enabled, true);
+    assert.equal((await email("verify", { pin })).error, "transition");
+    assert.equal((await queue()).length, 2);
+    assert.ok(
+      !JSON.stringify(await sql`select * from centre.push_devices`).includes(
+        signup.email,
+      ),
+    );
+    await sql`update centre.push_queue set due=now() where device='email'`;
+    const deliver = () => drain(sql, secret, origin, keys, mock, mail);
+    await deliver();
+    await deliver();
+    assert.deepEqual(emails[1], {
+      to: signup.email,
+      lang: "hi",
+      kind: "reminder",
+      pin: undefined,
+    });
+    assert.equal(emails.length, 2);
+    await sql`select centre.notify_request(${slip.ref},'documents','','email')`;
+    await deliver();
+    assert.equal(emails[2].kind, "documents");
+    await sql`select centre.notify_request(${slip.ref},'status','','email')`;
+    assert.equal((await email("off")).enabled, false);
+    await deliver();
+    assert.equal(emails.length, 3);
+    assert.equal((await queue()).length, 1);
+    await email("start", signup);
+    await sql`update centre.email_pending set expires=now()`;
+    assert.equal(
+      (await email("verify", { pin: emails[3].pin })).error,
+      "emailPin",
+    );
+    await email("start", signup);
+    for (let i = 0; i < 5; i++) await email("verify", { pin: "000000" });
+    assert.equal(
+      (await email("verify", { pin: emails[4].pin })).error,
+      "emailPin",
+    );
+    assert.equal((await email("start", signup)).error, "limit");
+    await email("off");
+    assert.equal(brevo(sql, origin, {}), undefined);
+    const sendEmail = brevo(sql, origin, {
+      BREVO_API_KEY: "test",
+      BREVO_SENDER_EMAIL: "sender@example.invalid",
+    })!;
+    const realFetch = globalThis.fetch;
+    const deliveries: any[] = [];
+    try {
+      globalThis.fetch = async (url, options) => {
+        assert.equal(url, "https://api.brevo.com/v3/smtp/email");
+        deliveries.push(JSON.parse(String(options?.body)));
+        return new Response("{}", { status: 201 });
+      };
+      await sendEmail(signup.email, "hi", "verify", "123456");
+      await sendEmail(signup.email, "en", "appointment");
+      assert.match(deliveries[0].textContent, /123456/);
+      assert.match(deliveries[1].textContent, /en\/#track/);
+      assert.ok(!JSON.stringify(deliveries).includes(slip.ref));
+      await sql`update centre.limits set hits=300 where k like 'mail-day:%'`;
+      await assert.rejects(sendEmail(signup.email, "hi", "status"), /limit/);
+      assert.equal(deliveries.length, 2);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
     const stage = (stage: string) =>
       api("stage", { ref: slip.ref, stage }, true);
     await sql`update centre.cases set item=item||'{"documents":[{"label":["प्रमाण","Proof"],"status":"pending"}]}'::jsonb`;

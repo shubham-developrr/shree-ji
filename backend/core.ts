@@ -1,4 +1,6 @@
-import { alertSettings } from "./push.ts";
+import { randomInt } from "node:crypto";
+import { validAddress, type Mailer } from "./email.ts";
+import { alertSettings, seal as sealAddress } from "./push.ts";
 import { intake } from "../src/intake.ts";
 import { services } from "../src/catalog.ts";
 import { verifySignature } from "./signature.ts";
@@ -32,6 +34,7 @@ export async function handle(
   secret: string,
   upi: boolean,
   run: RPC,
+  mail?: Mailer,
 ) {
   const { action: a, payload: source = {} } = input;
   if (
@@ -83,10 +86,65 @@ export async function handle(
     if (a === "create") p.newref = await digits("ref");
   }
   if (
-    ["track", "report", "ticket", "appointment", "alerts"].includes(a) &&
+    ["track", "report", "ticket", "appointment", "alerts", "email"].includes(
+      a,
+    ) &&
     !/^\d{12}$/.test(code)
   )
     return { error: "access" };
+  if (a === "email") {
+    const { ref, mode } = source;
+    if (
+      typeof ref !== "string" ||
+      !/^\d{12}$/.test(ref) ||
+      !["start", "verify", "check", "off"].includes(mode)
+    )
+      return { error: "invalid" };
+    if (!mail && (mode === "start" || mode === "verify"))
+      return { error: "offline" };
+    const lang = source.lang === "en" ? "en" : "hi";
+    const data: Record<string, unknown> = {
+      ref,
+      mode,
+      lang,
+      digest: await mac(secret, "verify:" + ref + ":" + code),
+    };
+    const pin =
+      mode === "start" ? String(randomInt(100000, 1000000)) : source.pin;
+    if (mode === "start" || mode === "verify") {
+      if (typeof pin !== "string" || !/^\d{6}$/.test(pin))
+        return { error: "emailPin" };
+      data.proof = await mac(secret, "mail-pin:" + ref + ":" + pin);
+    }
+    if (mode === "start") {
+      if (!validAddress(source.email) || source.consent !== true)
+        return { error: "invalid" };
+      data.addressKey = await mac(
+        secret,
+        "mail-address:" + source.email.toLowerCase(),
+      );
+      data.sealed = sealAddress(
+        { email: source.email },
+        secret,
+        ref + ":email",
+      );
+    }
+    const state = await run(a, data, actor, client);
+    if (state.error) return state;
+    if (mode === "start" && state.pending && mail) {
+      try {
+        await mail(source.email, lang, "verify", pin);
+      } catch (e) {
+        return {
+          error:
+            e instanceof Error && e.message === "limit"
+              ? "limit"
+              : "emailFailed",
+        };
+      }
+    }
+    return { ...state, available: !!mail };
+  }
   if (a === "alerts") {
     try {
       Object.assign(p, alertSettings(p, secret));

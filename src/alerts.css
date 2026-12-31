@@ -45,6 +45,36 @@
   opacity: 0.65;
   cursor: wait;
 }
+.email-alerts {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  border-top: 1px solid light-dark(#b5d3e6, #486583);
+  padding-top: 0.75rem;
+  justify-items: start;
+}
+.email-alerts summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+.email-alerts label,
+.email-alerts details p {
+  display: block;
+  margin: 0.6rem 0;
+}
+.email-alerts input {
+  display: block;
+  box-sizing: border-box;
+  width: min(100%, 22rem);
+  margin-top: 0.3rem;
+  font: inherit;
+  padding: 0.6rem;
+  border-radius: 0.4rem;
+  border: 1px solid currentColor;
+  background: light-dark(white, #112541);
+  color: inherit;
+}
 @media print {
   .citizen-alerts {
     display: none !important;
