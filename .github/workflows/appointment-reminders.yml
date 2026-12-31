@@ -1,0 +1,37 @@
+name: Appointment reminders
+
+on:
+  schedule:
+    # UTC, Mon-Sat. Wake 12 and 4 minutes before 08/10/12/14 IST.
+    # The portal owns delivery times, subscriptions, retries and cancellation.
+    - cron: '18,26 2,4,6,8 * * 1-6'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/appointment-reminders.yml']
+
+permissions: {}
+
+jobs:
+  wake:
+    if: github.repository == 'shubham-developrr/shree-ji' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Wake Render and check push availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          portal=https://shreeji-janseva.onrender.com
+          for attempt in 1 2 3 4; do
+            if curl --proto '=https' --connect-timeout 12 --max-time 70 --fail --silent --show-error \
+                -H "Origin: $portal" -H 'Content-Type: application/json' \
+                --data '{"action":"pushKey"}' "$portal/api/portal" |
+                jq -e '.key | strings | test("^B[A-Za-z0-9_-]{86}$")' >/dev/null; then
+              echo "Portal push service available."
+              exit 0
+            fi
+            if (( attempt < 4 )); then sleep 10; fi
+          done
+          echo "::error::Portal push service unavailable after four attempts."
+          exit 1
