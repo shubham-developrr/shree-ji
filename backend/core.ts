@@ -1,3 +1,4 @@
+import { alertSettings } from "./push.ts";
 import { intake } from "../src/intake.ts";
 import { services } from "../src/catalog.ts";
 import { verifySignature } from "./signature.ts";
@@ -82,10 +83,18 @@ export async function handle(
     if (a === "create") p.newref = await digits("ref");
   }
   if (
-    ["track", "report", "ticket", "appointment"].includes(a) &&
+    ["track", "report", "ticket", "appointment", "alerts"].includes(a) &&
     !/^\d{12}$/.test(code)
   )
     return { error: "access" };
+  if (a === "alerts") {
+    try {
+      Object.assign(p, alertSettings(p, secret));
+      delete p.subscription;
+    } catch {
+      return { error: "invalid" };
+    }
+  }
   if (a === "report" && !upi) return { error: "forbidden" };
   if (issue || code)
     p.digest = await mac(

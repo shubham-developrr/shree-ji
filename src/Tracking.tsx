@@ -1,3 +1,5 @@
+import Alerts from "./Alerts";
+import { visitTime } from "./calendar";
 import { hours, visitDays, dateText, timeText } from "./appointments";
 import { useState } from "react";
 import { Printer, LockKeyhole, ShieldCheck, RefreshCw } from "lucide-react";
@@ -129,11 +131,19 @@ export default function Tracking({
           <p>
             {t("अनुरोध संख्या", "Request number")} <b>{ref}</b>
           </p>
-          {item.slot && (
-            <p>
-              {t("मुलाकात", "Visit")} {item.slot.replace("/", " ")}:00 IST
-            </p>
-          )}
+          {item.slot &&
+            !["cancelled", "rejected", "delivered"].includes(item.stage) && (
+              <p>
+                <strong>
+                  {visitTime(item.slot) > Date.now() &&
+                  visitTime(item.slot) - Date.now() <= 86400000
+                    ? t("अगले 24 घंटे में मुलाकात", "Visit within 24 hours")
+                    : t("मुलाकात", "Visit")}
+                </strong>{" "}
+                {dateText(item.slot.split("/")[0], t)} ·{" "}
+                {timeText(item.slot.split("/")[1], t)} IST
+              </p>
+            )}
           {item.canBook && (
             <details className="no-print" key={item.slot}>
               <summary>
@@ -197,6 +207,14 @@ export default function Tracking({
                 .join(", ")}
             </p>
           )}
+          <Alerts
+            request={ref}
+            code={code}
+            slot={item.slot}
+            api={api}
+            t={t}
+            closed={["delivered", "cancelled", "rejected"].includes(item.stage)}
+          />
           {item.timeline?.length > 0 && (
             <details>
               <summary>{t("अनुरोध का इतिहास", "Request history")}</summary>

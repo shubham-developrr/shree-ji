@@ -1,3 +1,4 @@
+import { dispatcher, identity } from "./push.ts";
 import { bucket, checkBucket, hostedRPC } from "./storage.ts";
 import postgres from "postgres";
 import { readFileSync } from "node:fs";
@@ -48,7 +49,18 @@ async function start() {
   const storage = bucket(env);
   await checkBucket(storage);
   console.log("Private storage write, read and cleanup passed");
+  let alerts;
+  try {
+    const pushKeys = await identity(sql, secret);
+    alerts = {
+      publicKey: pushKeys.publicKey,
+      wake: dispatcher(sql, secret, origin, pushKeys),
+    };
+  } catch {
+    console.warn("Push notifications unavailable. Tracking remains enabled.");
+  }
   const app = makeApp({
+    alerts,
     origin,
     accounts,
     secret,

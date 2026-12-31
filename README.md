@@ -2,6 +2,14 @@
 
 All 28 services have Hindi and English preparation forms. Income, caste, domicile and PAN use dedicated filing rules. PAN has distinct questions for new applications, corrections and reprints. The other 24 use editable templates. Each page explains which checks or appointments belong to the department or provider. Citizens can choose a visit, print a slip, check progress and raise a complaint without creating an account.
 
+### Customer alerts
+
+On a private HTTPS device, choose **सूचनाएँ चालू करें / Enable alerts** on the online slip or after entering the two tracking numbers. Use the same browser and request to turn alerts off. Choose the display language before enabling. Up to three devices per application can subscribe for up to 90 days. Replacing a lost tracking code revokes subscriptions. The local training site does not deliver Web Push.
+
+The service worker displays generic application, document or appointment messages. It opens tracking without credentials. The server stores encrypted subscriptions and a persistent encrypted VAPID identity in the existing database, using the existing server secret. Push services receive encrypted payloads. No SMS service, paid worker, or separate credentials are required. The delivery queue retries transient failures and discards expired reminders. A final status message can remain queued for up to a day after closure.
+
+Appointment pushes target two hours before the visit. The free server can sleep and the browser may block delivery. The worker resumes queued work at startup. Download the private calendar event and save it on the phone for one-day and two-hour alarms where still upcoming. Calendar support depends on the device. Remove old entries after cancellation or rescheduling.
+
 In Applications, owners and assigned operators can set or clear an internal follow-up date on open cases. Dates use India time. The dashboard shows overdue and due-today lists at refresh, with an oldest-first option and owner workload filters. These reminders do not send messages, alter visit bookings or promise department deadlines. Closing the case removes its reminder.
 
 Shreeji appointments run Monday through Saturday over the next 14 days at 10 am, noon, 2 pm and 4 pm IST. Each time has four places. Cancelled and rejected requests release their slots. Owners can require booking per service. For eligible new online requests, both slip numbers allow booking or rescheduling in tracking. Staff can filter today's and upcoming visits separately. A centre appointment does not reserve a government appointment.

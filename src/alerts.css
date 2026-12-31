@@ -1,0 +1,52 @@
+.citizen-alerts {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  border: 1px solid light-dark(#b5d3e6, #486583);
+  background: light-dark(#eff7fc, #192f47);
+  color: light-dark(#103764, #eef7ff);
+  border-radius: 0.65rem;
+  padding: 1rem;
+  margin: 1rem 0;
+  text-align: left;
+  line-height: 1.55;
+}
+.citizen-alerts strong,
+.citizen-alerts button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.citizen-alerts p,
+.citizen-alerts small {
+  margin: 0;
+  font-size: 0.92rem;
+}
+.citizen-alerts small {
+  font-size: 0.84rem;
+}
+.citizen-alerts button {
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.46rem 0.85rem;
+  cursor: pointer;
+}
+.citizen-alerts button:first-of-type {
+  background: light-dark(#096240, #85e1bc);
+  color: light-dark(white, #072c21);
+  border-color: transparent;
+}
+.citizen-alerts button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+@media print {
+  .citizen-alerts {
+    display: none !important;
+  }
+}

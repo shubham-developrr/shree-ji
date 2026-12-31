@@ -7,5 +7,5 @@ import '../theme.css'
 <!doctype html>
 <html lang={Astro.props.english?'en':'hi'}><head><script is:inline>try{document.documentElement.classList.toggle('night',localStorage.getItem('theme')==='dark')}catch{}</script><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#12335b"/><title>{Astro.props.english?'Shreeji Internet | Jan Seva Kendra, Varanasi':'श्रीजी इंटरनेट | जन सेवा केंद्र, वाराणसी'}</title><meta name="description" content="वाराणसी में आय, जाति, निवास प्रमाण पत्र और पैन कार्ड से जुड़ी सहायता। दस्तावेज़ देखें और अपने अनुरोध की स्थिति जानें।"/>
-<link rel="icon" href="/mark.svg"/></head><body><App english={!!Astro.props.english} client:load/><noscript>ऑनलाइन अनुरोध के लिए जावास्क्रिप्ट चालू करें। <a href="https://esathi.up.gov.in/">ई-साथी उत्तर प्रदेश</a></noscript></body></html>
+<link rel="manifest" href="/portal.webmanifest"/><link rel="icon" href="/mark.svg"/></head><body><App english={!!Astro.props.english} client:load/><noscript>ऑनलाइन अनुरोध के लिए जावास्क्रिप्ट चालू करें। <a href="https://esathi.up.gov.in/">ई-साथी उत्तर प्रदेश</a></noscript></body></html>
 

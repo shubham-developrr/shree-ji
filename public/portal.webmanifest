@@ -1,0 +1,17 @@
+{
+  "name": "श्रीजी जन सेवा केंद्र",
+  "short_name": "श्रीजी",
+  "lang": "hi",
+  "display": "standalone",
+  "start_url": "/hi/",
+  "scope": "/",
+  "theme_color": "#12335b",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

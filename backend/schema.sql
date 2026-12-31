@@ -25,6 +25,36 @@ create table if not exists centre.guidance(service text primary key,hi text not 
 create table if not exists centre.limits(k text primary key,expires timestamptz, hits int);
 create index if not exists queue_date on centre.cases ((item->>'created'));
 create index if not exists audit_ref on centre.audit(ref);
+-- Encrypted per-device opt-in and transactional delivery queue.
+create table if not exists centre.push_identity(singleton boolean primary key check(singleton), sealed text not null);
+create table if not exists centre.push_devices(
+ ref text references centre.cases(ref) on delete cascade, device text, sealed text not null,
+ lang text not null check(lang in ('hi','en')), expires timestamptz not null, primary key(ref,device));
+create table if not exists centre.push_queue(
+ id bigint generated always as identity primary key, ref text not null, device text not null,
+ kind text not null, due timestamptz not null, until_at timestamptz not null, tries int not null default 0,
+ foreign key(ref,device) references centre.push_devices(ref,device) on delete cascade,
+ unique(ref,device,kind));
+create index if not exists push_due on centre.push_queue(due);
+create index if not exists push_expiry on centre.push_devices(expires);
+revoke all on centre.push_identity,centre.push_devices,centre.push_queue from public;
+create or replace function centre.notify_request(req text,category text,visit text default '',only_device text default null)
+returns void language plpgsql set search_path=pg_catalog,centre as $$
+declare at_time timestamptz;
+begin
+ if category='reminder' then
+   delete from push_queue where ref=req and kind='reminder' and (only_device is null or device=only_device);
+   if coalesce(visit,'')='' then return;end if;
+   at_time:=(left(visit,10)||' '||right(visit,2)||':00:00+05:30')::timestamptz;
+   if at_time<=now() then return;end if;
+ elsif category in ('status','documents','closed') then
+   delete from push_queue where ref=req and (category='closed' or kind in ('status','documents'));
+ end if;
+ insert into push_queue(ref,device,kind,due,until_at)
+ select req,device,category,coalesce(at_time-interval '2 hours',now()),coalesce(at_time,now()+interval '24 hours')
+ from push_devices where ref=req and expires>now() and (only_device is null or device=only_device)
+ on conflict(ref,device,kind) do nothing;
+end;$$;
 create or replace function centre.slot_available(wanted text,d date)
 returns boolean language plpgsql set search_path=pg_catalog,centre as $$
 begin
@@ -65,7 +95,7 @@ begin
  select coalesce(jsonb_agg(to_jsonb(z)),'[]') into price_list from rates z where until>=d;
  return jsonb_build_object('site',site,'rates',price_list,'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g where expires>=d or paused),'[]'));
  end if;
- if a in ('create','track','report','ticket','appointment') then
+ if a in ('create','track','report','ticket','appointment','alerts') then
    delete from limits where expires<now();
    insert into limits values(client_id||a,now()+interval '10 minutes',1)
     on conflict(k) do update set hits=limits.hits+1 returning hits into n;
@@ -177,14 +207,30 @@ begin
    insert into audit(actor,action,ref) values(coalesce(who,'citizen'),'new',r);
    return jsonb_build_object('ref',r,'amount',fee,'slot',slot);
  end if;
- if a in ('track','report','ticket','appointment') then
+ if a in ('track','report','ticket','appointment','alerts') then
    select item into c from cases where ref=r and verifier=p->>'digest' for update;
    if not found then return '{"error":"access"}';end if;
-   if a='appointment' then
+   if a='alerts' then
+     v:=p->>'device';
+     if v is null or v !~ '^[0-9a-f]{64}$' then return '{"error":"invalid"}';end if;
+     delete from push_devices where ref=r and expires<=now();
+     if p->>'mode'='off' then
+       delete from push_devices where ref=r and device=v;
+     elsif p->>'mode'='on' then
+       if c->>'stage' in ('cancelled','rejected','delivered') then return '{"error":"transition"}';end if;
+       if (select count(*) from push_devices where ref=r and device<>v)>=3 then return '{"error":"limit"}';end if;
+       insert into push_devices values(r,v,p->>'sealed',p->>'lang',now()+interval '90 days')
+       on conflict(ref,device) do update set sealed=excluded.sealed,lang=excluded.lang,expires=excluded.expires;
+       perform centre.notify_request(r,'reminder',c->>'slot',v);
+     end if;
+     return jsonb_build_object('enabled',exists(select from push_devices where ref=r and device=v));
+   elsif a='appointment' then
     if c->>'visitsAllowed' is distinct from 'true' or c->>'stage' in ('cancelled','delivered','rejected') then return '{"error":"forbidden"}';end if;
     if p->>'previous' is distinct from c->>'slot' or not centre.slot_available(slot,d) then return '{"error":"slot"}';end if;
     c:=c||jsonb_build_object('slot',slot);
     update cases set item=c where ref=r;
+    perform centre.notify_request(r,'appointment');
+    perform centre.notify_request(r,'reminder',slot);
     insert into audit(actor,action,ref) values('citizen','appointment',r);
    elsif a='ticket' and p->>'topic' in ('delay','documents','payment','other') then
     insert into tickets values(r,p->>'topic',false) on conflict(ref,topic) do update set resolved=false;
@@ -214,6 +260,9 @@ begin
     end if;
     if coalesce(p->>'decision','') not in ('verified','original') or p->>'status' is distinct from scan_status then return '{"error":"transition"}';end if;
     update cases set item=jsonb_set(c,array['documents',idx::text,'status'],p->'decision') where ref=r;
+    if scan_status<>p->>'decision' then
+      perform centre.notify_request(r,case when p->>'decision'='original' then 'documents' else 'status' end);
+    end if;
     insert into audit(actor,action,ref,detail) values(who,p->>'decision',r,jsonb_build_object('index',idx));
     return '{}';
  end if;
@@ -266,7 +315,7 @@ begin
     p:=jsonb_build_object('date',v,'previous',p->>'previous');
   elsif a in ('rotate','resolve','stage') and (rights='owner' or (rights='operator' and c->>'assigned'=who)) then
 
-    if a='rotate' then update cases set verifier=p->>'digest',rotated=true where ref=r;
+    if a='rotate' then delete from push_devices where ref=r;update cases set verifier=p->>'digest',rotated=true where ref=r;
     elsif a='resolve' then update tickets set resolved=true where ref=r and (p->>'topic' is null or topic=p->>'topic');
     elsif c ? 'steps' then
       if c->>'stage' not in ('new','review') or (p->>'seq') is distinct from (c->>'seq') then return '{"error":"transition"}';end if;
@@ -314,7 +363,15 @@ begin
   elsif a='clear' and rights='owner' and c->>'payment'='pending' then c:=c||'{"payment":"due"}'::jsonb;
   else return '{"error":"forbidden"}';end if;
     if a='stage' and dest in ('filed','delivered') and exists(select from jsonb_array_elements(c->'documents') doc where doc->>'required'='true' and doc->>'status'<>'verified') then return '{"error":"pendingScan"}';end if;
-  if a='stage' and dest in ('cancelled','rejected','delivered') then c:=c-'followUp';end if;
+  if a='stage' then
+    if dest in ('cancelled','rejected','delivered') then
+      c:=c-'followUp';
+      perform centre.notify_request(r,'closed');
+      update push_devices set expires=least(expires,now()+interval '24 hours') where ref=r;
+    else
+      perform centre.notify_request(r,case when dest='missing' then 'documents' else 'status' end);
+    end if;
+  end if;
   update cases set item=c where ref=r;
   if a='stage' and dest in ('cancelled','rejected','delivered') then delete from centre.scans where ref=r;end if;
  end if;

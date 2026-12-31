@@ -1,3 +1,4 @@
+import Alerts from "./Alerts";
 import { hours, visitDays, dateText, timeText } from "./appointments";
 import { applies } from "./site";
 import { intake, visitAdvice } from "./intake";
@@ -560,6 +561,15 @@ function ServiceRequest({
                 )}
           </p>
           {summary(slip.amount, slip.slot, quote?.until)}
+          {!walkin && (
+            <Alerts
+              request={slip.ref}
+              code={slip.code}
+              slot={slip.slot}
+              api={api}
+              t={t}
+            />
+          )}
           {slip.slot && (
             <p className="rq-note">
               {t(

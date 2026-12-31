@@ -6,6 +6,7 @@ import { authenticate, type Account } from "./auth.ts";
 import { handle } from "./core.ts";
 type Options = {
   origin: string;
+  alerts?: { publicKey: string; wake: () => void };
   accounts: Account[];
   secret: string;
   upi: boolean;
@@ -105,6 +106,19 @@ export function makeApp(opts: Options) {
       return;
     }
     if (session) session.until = Date.now() + 900000;
+    const action = req.body?.action;
+    if (
+      action === "alerts" &&
+      !opts.alerts &&
+      req.body?.payload?.mode === "on"
+    ) {
+      res.json({ error: "offline" });
+      return;
+    }
+    if (action === "pushKey") {
+      res.json({ key: opts.alerts?.publicKey ?? null });
+      return;
+    }
     const result = await handle(
       req.body,
       session?.email ?? null,
@@ -113,6 +127,14 @@ export function makeApp(opts: Options) {
       opts.upi,
       opts.run,
     );
+    if (
+      !result.error &&
+      ["alerts", "stage", "reviewScan", "appointment", "rotate"].includes(
+        action,
+      ) &&
+      !(action === "alerts" && req.body?.payload?.mode === "check")
+    )
+      opts.alerts?.wake();
     if (Buffer.isBuffer(result.pdf)) {
       res.set({
         "Content-Type": "application/pdf",
