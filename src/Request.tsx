@@ -61,16 +61,21 @@ function rupees(amount: number) {
 }
 
 export default function Request(props: Props) {
+  const [generation, reset] = useState(0);
   // A different service or a switch to the staff counter starts a separate intake.
   return (
     <ServiceRequest
-      key={props.service.id + (props.walkin ? "-counter" : "-online")}
+      key={
+        props.service.id + (props.walkin ? "-counter" : "-online") + generation
+      }
+      clearDraft={() => reset((i) => i + 1)}
       {...props}
     />
   );
 }
 
 function ServiceRequest({
+  clearDraft,
   service,
   t,
   api,
@@ -81,9 +86,11 @@ function ServiceRequest({
   paused,
   fullSlots,
   version,
-}: Props) {
+}: Props & { clearDraft: () => void }) {
   const [choice, setChoice] = useState("");
   const [day, setDay] = useState("");
+  const [unavailable, blockSlot] = useState<string[]>([]);
+  const dateSelect = useRef<HTMLSelectElement>(null);
   const [hour, setHour] = useState("");
   const [quote, setQuote] = useState<{ amount: number; until: string } | null>(
     null,
@@ -127,7 +134,11 @@ function ServiceRequest({
   const selected = choices.find(([value]) => value === choice);
   const choiceText = selected ? t(selected[1], selected[2]) : "";
   const availableHours = (date: string) =>
-    hours.filter((h) => !fullSlots.includes(date + "/" + h));
+    hours.filter(
+      (h) =>
+        !fullSlots.includes(date + "/" + h) &&
+        !unavailable.includes(date + "/" + h),
+    );
   const days = visitDays().filter((d) => availableHours(d).length);
   const slot = day && hour ? day + "/" + hour : "";
   const amount = rate?.amount || 0;
@@ -181,6 +192,66 @@ function ServiceRequest({
       window.removeEventListener("pagehide", removeSlip);
     };
   }, [slip]);
+
+  const renewDraft = useRef<() => void>(() => {});
+  const [draftWarning, warnDraft] = useState(false);
+  const [expired, expire] = useState(false);
+  const hasDraft = !!(choice || entry.values.length || bundle || quote || day);
+  useEffect(() => {
+    if (!hasDraft || busy || slip || expired) {
+      warnDraft(false);
+      return;
+    }
+    let warning: number,
+      expiry: number,
+      deadline = 0;
+    function stop() {
+      clearTimeout(warning);
+      clearTimeout(expiry);
+    }
+    function discard() {
+      if (submitting.current) return;
+      stop();
+      attempt.current = null;
+      updateBundle(undefined);
+      fill({ values: [] });
+      setChoice("");
+      setDay("");
+      setHour("");
+      setQuote(null);
+      setConsent(false);
+      setError("");
+      expire(true);
+    }
+    function check() {
+      if (Date.now() >= deadline) discard();
+    }
+    function extend() {
+      if (deadline && Date.now() >= deadline) {
+        discard();
+        return;
+      }
+      stop();
+      warnDraft(false);
+      deadline = Date.now() + 600000;
+      warning = window.setTimeout(() => warnDraft(true), 540000);
+      expiry = window.setTimeout(discard, 600000);
+    }
+    renewDraft.current = extend;
+    extend();
+    const activity = ["pointerdown", "keydown", "input", "wheel", "touchmove"];
+    activity.forEach((name) =>
+      window.addEventListener(name, extend, { passive: true }),
+    );
+    window.addEventListener("pagehide", discard);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      stop();
+      activity.forEach((name) => window.removeEventListener(name, extend));
+      window.removeEventListener("pagehide", discard);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [hasDraft, busy, slip, expired]);
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -300,6 +371,18 @@ function ServiceRequest({
       setSlip(result);
       focusStep();
     } catch (reason) {
+      if (
+        reason instanceof Error &&
+        "code" in reason &&
+        reason.code === "slot"
+      ) {
+        if (slot) blockSlot((prev) => [...prev, slot]);
+        setHour("");
+        setDay("");
+        setQuote(null);
+        setConsent(false);
+        requestAnimationFrame(() => dateSelect.current?.focus());
+      }
       setError(
         reason instanceof Error
           ? reason.message
@@ -377,6 +460,20 @@ function ServiceRequest({
     </dl>
   );
 
+  if (expired)
+    return (
+      <section className="request">
+        <h1 role="status">
+          {t(
+            "निष्क्रियता के कारण अधूरा फ़ॉर्म हटा दिया गया।",
+            "The unfinished form was cleared after inactivity.",
+          )}
+        </h1>
+        <button type="button" className="rq-button" onClick={clearDraft}>
+          {t("फिर शुरू करें", "Start again")}
+        </button>
+      </section>
+    );
   if (slip === "cleared")
     return (
       <section className="request" aria-labelledby="rq-title">
@@ -521,6 +618,21 @@ function ServiceRequest({
         {backText}
       </button>
       <h1 id="rq-title">{name}</h1>
+      {draftWarning && !busy && (
+        <div className="rq-timeout" role="alert">
+          {t(
+            "एक मिनट में अधूरा फ़ॉर्म हट जाएगा।",
+            "This unfinished form will clear in one minute.",
+          )}{" "}
+          <button
+            type="button"
+            className="rq-button"
+            onClick={() => renewDraft.current()}
+          >
+            {t("जारी रखें", "Keep working")}
+          </button>
+        </div>
+      )}
       {paused && (
         <p role="alert">
           {t("नए अनुरोध फिलहाल बंद हैं।", "New requests temporarily paused.")}
@@ -697,6 +809,31 @@ function ServiceRequest({
                 ? t("अनुरोध जाँचें", "Review your request")
                 : t("सहायता का अनुरोध करें", "Request assistance")}
             </h2>
+            <p className="rq-hint">
+              {t(
+                "10 मिनट तक कोई गतिविधि न होने पर अधूरा फ़ॉर्म हट जाएगा।",
+                "Unfinished forms clear after 10 minutes of inactivity.",
+              )}{" "}
+              {hasDraft && !busy && (
+                <button
+                  type="button"
+                  className="rq-link"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        t(
+                          "सभी उत्तर और संलग्नक हटाएँ?",
+                          "Clear all answers and attachments?",
+                        ),
+                      )
+                    )
+                      clearDraft();
+                  }}
+                >
+                  {t("फ़ॉर्म साफ़ करें", "Clear form")}
+                </button>
+              )}
+            </p>
             {stale ? (
               <div role="alert">
                 <p>
@@ -812,6 +949,7 @@ function ServiceRequest({
                       <label>
                         {t("तारीख", "Date")}
                         <select
+                          ref={dateSelect}
                           name="date"
                           required={requiredVisit}
                           value={day}

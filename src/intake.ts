@@ -115,7 +115,7 @@ const travel = [
   ),
   field("प्रस्थान स्थान|From"),
   field("गंतव्य|To"),
-  field("यात्रा की तारीख|Journey date", "date"),
+  { ...field("यात्रा की तारीख|Journey date", "date"), todayFor: "New journey" },
   detail(
     "यात्री • पहचान पत्र जैसा नाम, उम्र और लिंग, हर यात्री अलग पंक्ति में|Passengers • name as on ID, age and gender, one per line",
   ),
@@ -730,7 +730,10 @@ const fields: Record<string, Field[]> = {
   flight: [
     ...travel,
     select("यात्रा प्रकार|Trip type", "एक तरफ़ा|One way", "आना-जाना|Return"),
-    follow("Return", "वापसी की तारीख|Return date", "date"),
+    {
+      ...follow("Return", "वापसी की तारीख|Return date", "date"),
+      afterDeparture: true,
+    },
     select("मार्ग|Route", "घरेलू|Domestic", "अंतरराष्ट्रीय|International"),
     follow(
       "International",

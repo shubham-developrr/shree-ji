@@ -36,6 +36,7 @@ end $$;
 create or replace function public.centre_action(a text,p jsonb,actor_id text,client_id text)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,centre as $$
 declare
+ departure_day date;
  selected_options text[]:='{}';
  requirements jsonb; scans jsonb:='[]'; attachments jsonb; scan_status text; image_data text;
  custom boolean; listing jsonb; form jsonb; field jsonb; answers jsonb; idx int; answer text; pos int; target int; step jsonb; label jsonb;
@@ -143,6 +144,11 @@ begin
          if answer !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then return '{"error":"invalid"}';end if;
          begin perform answer::date; exception when datetime_field_overflow or invalid_datetime_format then return '{"error":"invalid"}';end;
          if field->>'type'='past' and answer::date>d then return '{"error":"invalid"}';end if;
+         if field ? 'todayFor' then
+           departure_day:=answer::date;
+           if (field->>'todayFor')=any(selected_options) and departure_day<d then return '{"error":"travelDate"}';end if;
+         elsif field->>'afterDeparture'='true' and (departure_day is null or answer::date<departure_day) then return '{"error":"travelDate"}';
+         end if;
        elsif char_length(answer)>(case when field->>'type'='textarea' then 400 else 120 end) then return '{"error":"invalid"}';
        end if;
        answers:=jsonb_set(answers,array[idx::text],to_jsonb(answer));

@@ -9,8 +9,65 @@ export type Banner = {
   image?: boolean;
 };
 export const standardIds = ["income", "caste", "domicile", "pan"];
+// Dependencies are stored as English choice labels on published forms.
+// Keep them attached through intermediate edits (including an empty input).
+export function renameOption(
+  fields: Field[],
+  index: number,
+  choice: number,
+  label: Pair,
+) {
+  const previous = fields[index].options[choice][1];
+  return fields.map((f, i) => {
+    if (i === index)
+      return {
+        ...f,
+        options: f.options.map((o, j) => (j === choice ? label : o)),
+      };
+    if (i <= index || (f.requiredFor !== previous && f.todayFor !== previous))
+      return f;
+    const matches = fields
+      .slice(0, i)
+      .flatMap((q) => q.options)
+      .filter((o) => o[1] === previous);
+    return matches.length === 1
+      ? {
+          ...f,
+          ...(f.requiredFor === previous ? { requiredFor: label[1] } : {}),
+          ...(f.todayFor === previous ? { todayFor: label[1] } : {}),
+        }
+      : f;
+  });
+}
+export function brokenRule(fields: Field[], i: number) {
+  const choice = fields[i].todayFor ?? fields[i].requiredFor;
+  if (fields[i].afterDeparture && !fields.slice(0, i).some((q) => q.todayFor))
+    return true;
+  return (
+    choice !== undefined &&
+    (!choice.trim() ||
+      fields
+        .slice(0, i)
+        .flatMap((q) => q.options)
+        .filter((o) => o[1].trim() === choice.trim()).length !== 1)
+  );
+}
+export function minimumDate(fields: Field[], answers: string[], i: number) {
+  const f = fields[i];
+  if (f.todayFor && matchesChoice(fields, answers, i, f.todayFor))
+    return new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  if (f.afterDeparture)
+    return answers[fields.findIndex((q) => q.todayFor)] || undefined;
+}
 export function applies(fields: Field[], answers: string[], index: number) {
-  const match = fields[index].requiredFor;
+  return matchesChoice(fields, answers, index, fields[index].requiredFor);
+}
+function matchesChoice(
+  fields: Field[],
+  answers: string[],
+  index: number,
+  match?: string,
+) {
   return (
     !match ||
     fields
@@ -25,6 +82,8 @@ export function applies(fields: Field[], answers: string[], index: number) {
 }
 export type Field = {
   requiredFor?: string;
+  todayFor?: string;
+  afterDeparture?: boolean;
   label: Pair;
   type:
     | "text"

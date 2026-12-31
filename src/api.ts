@@ -35,6 +35,10 @@ export function endSession() {
 }
 export async function request(t: T, action: string, payload: any = {}) {
   const errors: Record<string, string> = {
+    travelDate: t(
+      "नई यात्रा के लिए आज या आगे की तारीख चुनें। वापसी पहले नहीं हो सकती।",
+      "New journeys must start today or later. Return cannot precede departure.",
+    ),
     documents: t(
       "दस्तावेज़ जाँचें या केंद्र से संपर्क करें।",
       "Check the documents or contact the centre.",
@@ -126,6 +130,9 @@ export async function request(t: T, action: string, payload: any = {}) {
   } catch {
     throw Error(errors.offline);
   }
-  if (result.error) throw Error(errors[result.error] || errors.invalid);
+  if (result.error)
+    throw Object.assign(Error(errors[result.error] || errors.invalid), {
+      code: result.error,
+    });
   return result;
 }

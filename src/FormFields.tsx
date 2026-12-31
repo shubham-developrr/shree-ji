@@ -1,4 +1,4 @@
-import { applies } from "./site";
+import { applies, minimumDate } from "./site";
 import type { Field, Pair, ServiceForm } from "./site";
 export type Translate = (hi: string, en: string) => string;
 export const kinds: Record<Field["type"], Pair> = {
@@ -106,6 +106,7 @@ export function FormFields({
               <input
                 {...common}
                 type={f.type === "past" ? "date" : f.type}
+                min={minimumDate(form.fields, answers, i)}
                 max={
                   f.type === "past"
                     ? new Date(Date.now() + 19800000).toISOString().slice(0, 10)

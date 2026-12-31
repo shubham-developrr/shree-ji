@@ -1,4 +1,5 @@
 import { ArrowUp, ArrowDown, Plus, Trash2 } from "lucide-react";
+import { brokenRule, renameOption } from "./site";
 import type { Field, Pair, ServiceForm } from "./site";
 import { kinds, type Translate } from "./FormFields";
 const empty = (): Field => ({
@@ -55,7 +56,9 @@ function distinct(labels: Pair[]) {
 export const duplicate = (form: ServiceForm) =>
   !distinct(form.fields.map((f) => f.label)) ||
   !distinct(form.steps.map((s) => s.label)) ||
-  form.fields.some((f) => !distinct(f.options));
+  form.fields.some(
+    (f, i) => !distinct(f.options) || brokenRule(form.fields, i),
+  );
 export default function Builder({
   value,
   set,
@@ -66,20 +69,7 @@ export default function Builder({
   t: Translate;
 }) {
   const v = value ?? initial();
-  const patch = (changes: Partial<ServiceForm>) => {
-    const next = { ...v, ...changes };
-    set({
-      ...next,
-      fields: next.fields.map((f, i) =>
-        f.requiredFor &&
-        !next.fields
-          .slice(0, i)
-          .some((q) => q.options.some((o) => o[1] === f.requiredFor))
-          ? { ...f, requiredFor: undefined, required: false }
-          : f,
-      ),
-    });
-  };
+  const patch = (changes: Partial<ServiceForm>) => set({ ...v, ...changes });
   const field = (i: number, changes: Partial<Field>) =>
     patch({
       fields: v.fields.map((f, j) => (i === j ? { ...f, ...changes } : f)),
@@ -178,6 +168,8 @@ export default function Builder({
                       const type = e.target.value as Field["type"];
                       field(i, {
                         type,
+                        todayFor: undefined,
+                        afterDeparture: undefined,
                         requiredFor:
                           type === "select" ? undefined : f.requiredFor,
                         options:
@@ -200,54 +192,101 @@ export default function Builder({
                 <label className="desk-check">
                   <input
                     type="checkbox"
-                    disabled={!!f.requiredFor}
+                    disabled={f.requiredFor !== undefined || !!f.todayFor}
                     checked={f.required}
                     onChange={(e) => field(i, { required: e.target.checked })}
                   />
                   {t("अनिवार्य", "Required")}
                 </label>
               </div>
-              {(f.requiredFor ||
-                (f.type !== "select" &&
-                  v.fields.slice(0, i).some((q) => q.options.length))) && (
+              {f.todayFor !== undefined ? (
                 <label>
                   {t(
-                    "सिर्फ़ इस विकल्प पर दिखाएँ और अनिवार्य करें",
-                    "Show and require only for this choice",
+                    "इस विकल्प पर यात्रा आज या बाद की हो",
+                    "Require today or later for this choice",
                   )}
                   <select
-                    value={f.requiredFor ?? ""}
-                    onChange={(e) =>
-                      field(i, {
-                        requiredFor: e.target.value || undefined,
-                        required: !!e.target.value,
-                      })
-                    }
+                    value={f.todayFor}
+                    onChange={(e) => field(i, { todayFor: e.target.value })}
                   >
-                    <option value="">{t("हमेशा दिखाएँ", "Always show")}</option>
                     {v.fields
                       .slice(0, i)
                       .flatMap((q) => q.options)
-                      .filter(
-                        (o, j, a) =>
-                          o[1] && a.filter((v) => v[1] === o[1]).length === 1,
-                      )
-                      .map((o) => (
-                        <option key={o[1]} value={o[1]}>
+                      .map((o, j) => (
+                        <option key={j} value={o[1]}>
                           {t(...o)}
                         </option>
                       ))}
                   </select>
                 </label>
+              ) : (
+                (f.requiredFor !== undefined ||
+                  (f.type !== "select" &&
+                    v.fields.slice(0, i).some((q) => q.options.length))) && (
+                  <label>
+                    {t(
+                      "सिर्फ़ इस विकल्प पर दिखाएँ और अनिवार्य करें",
+                      "Show and require only for this choice",
+                    )}
+                    <select
+                      value={f.requiredFor ?? ""}
+                      onChange={(e) =>
+                        field(i, {
+                          requiredFor: e.target.value || undefined,
+                          required: !!e.target.value,
+                        })
+                      }
+                    >
+                      {brokenRule(v.fields, i) && (
+                        <option disabled value={f.requiredFor}>
+                          {t("शर्त फिर चुनें", "Reconnect choice")} ·{" "}
+                          {f.requiredFor}
+                        </option>
+                      )}
+                      <option value="">{t("हमेशा दिखाएँ", "Always show")}</option>
+                      {v.fields
+                        .slice(0, i)
+                        .flatMap((q) => q.options)
+                        .filter(
+                          (o, j, a) =>
+                            o[1] && a.filter((v) => v[1] === o[1]).length === 1,
+                        )
+                        .map((o) => (
+                          <option key={o[1]} value={o[1]}>
+                            {t(...o)}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )
+              )}
+              {f.afterDeparture && (
+                <label className="desk-check">
+                  <input
+                    type="checkbox"
+                    checked
+                    onChange={() => field(i, { afterDeparture: undefined })}
+                  />
+                  {t(
+                    "वापसी यात्रा की तारीख से पहले नहीं",
+                    "Return on or after departure",
+                  )}
+                </label>
+              )}
+              {brokenRule(v.fields, i) && (
+                <p role="alert">
+                  {t(
+                    "संबंधित विकल्प हट गया है, दोहराया गया है या इस प्रश्न के बाद है। सहेजने से पहले शर्त ठीक करें।",
+                    "The linked choice is missing, duplicated or below this question. Fix the condition before saving.",
+                  )}
+                </p>
               )}
               {f.options.map((o, j) => (
                 <div key={j}>
                   {names(
                     o,
                     (label) =>
-                      field(i, {
-                        options: f.options.map((x, k) => (k === j ? label : x)),
-                      }),
+                      patch({ fields: renameOption(v.fields, i, j, label) }),
                     t("विकल्प", "Option") + " " + (j + 1),
                     64,
                   )}
@@ -352,14 +391,15 @@ export default function Builder({
               {t("चरण जोड़ें", "Add step")}
             </button>
           )}
-          {duplicate(v) && (
-            <p role="alert">
-              {t(
-                "प्रश्न, विकल्प और चरण के नाम अलग रखें।",
-                "Use distinct field names, options and steps.",
-              )}
-            </p>
-          )}
+          {duplicate(v) &&
+            !v.fields.some((_, i) => brokenRule(v.fields, i)) && (
+              <p role="alert">
+                {t(
+                  "प्रश्न, विकल्प और चरण के नाम अलग रखें।",
+                  "Use distinct field names, options and steps.",
+                )}
+              </p>
+            )}
         </>
       )}
       <small>

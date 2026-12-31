@@ -3,9 +3,51 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { handle } from "../backend/core.ts";
-import { applies, catalog } from "../src/site.ts";
+import {
+  applies,
+  catalog,
+  brokenRule,
+  renameOption,
+  minimumDate,
+} from "../src/site.ts";
 import { intake, visitAdvice } from "../src/intake.ts";
 import { sampleAnswers } from "./intake.ts";
+
+test("Dependent answers survive edits without becoming unconditional", () => {
+  const original = intake("pension")!.fields;
+  const edited = renameOption(
+    renameOption(original, 2, 1, ["विधवा", ""]),
+    2,
+    1,
+    ["विधवा", "Widow"],
+  );
+  const dependent = edited.findIndex((f) => f.requiredFor === "Widow");
+  assert.ok(dependent > 2);
+  assert.equal(brokenRule(edited, dependent), false);
+  assert.equal(applies(edited, ["", "", "0"], dependent), false);
+  assert.equal(applies(edited, ["", "", "1"], dependent), true);
+  const removed = edited.filter((_, i) => i !== 2);
+  assert.equal(brokenRule(removed, dependent - 1), true);
+  const flight = renameOption(intake("flight")!.fields, 2, 0, [
+    "नई यात्रा",
+    "New booking",
+  ]);
+  assert.ok(
+    minimumDate(
+      flight,
+      ["", "", "0"],
+      flight.findIndex((f) => f.todayFor),
+    ),
+  );
+  assert.equal(
+    minimumDate(
+      flight,
+      ["", "", "2"],
+      flight.findIndex((f) => f.todayFor),
+    ),
+    undefined,
+  );
+});
 
 test("All catalogue forms, protected answers and Varanasi centre appointment capacity", async () => {
   const db = new PGlite();
@@ -48,6 +90,23 @@ test("All catalogue forms, protected answers and Varanasi centre appointment cap
     const day = new Date(Date.now() + 19800000 + 86400000);
     if (!day.getUTCDay()) day.setUTCDate(day.getUTCDate() + 1);
     const slot = day.toISOString().slice(0, 10) + "/10";
+    for (const id of ["train", "bus", "flight"]) {
+      const data = draft(id);
+      const fields = intake(id)!.fields;
+      const departure = fields.findIndex((f) => f.todayFor);
+      data.answers[departure] = "2020-01-01";
+      assert.equal((await api("create", data, null)).error, "travelDate");
+      data.answers[2] = "2";
+      assert.ok((await api("create", data, null)).ref);
+      if (id === "flight") {
+        data.key = crypto.randomUUID();
+        data.answers[
+          fields.findIndex((f) => f.options.some((o) => o[1] === "Return"))
+        ] = "1";
+        data.answers[fields.findIndex((f) => f.afterDeparture)] = "2019-12-31";
+        assert.equal((await api("create", data, null)).error, "travelDate");
+      }
+    }
     let branches = 0;
     for (const item of listings) {
       const id = item.id;
@@ -74,9 +133,11 @@ test("All catalogue forms, protected answers and Varanasi centre appointment cap
         for (const [j, q] of fields.entries()) {
           if (!applies(fields, answers, j)) answers[j] = "";
           if (q.requiredFor === f.requiredFor)
-            answers[j] = ["date", "past"].includes(q.type)
-              ? "2020-01-01"
-              : "Test value";
+            answers[j] = q.afterDeparture
+              ? "2099-12-31"
+              : ["date", "past"].includes(q.type)
+                ? "2020-01-01"
+                : "Test value";
         }
         const send = () =>
           api("create", { ...input, key: crypto.randomUUID(), answers }, null);

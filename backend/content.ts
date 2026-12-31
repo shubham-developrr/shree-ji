@@ -60,6 +60,8 @@ const form = z
               "select",
               "checkbox",
             ]),
+            todayFor: text(64).min(1).optional(),
+            afterDeparture: z.boolean().optional(),
             requiredFor: text(64).min(1).optional(),
             label: pair(80),
             required: z.boolean(),
@@ -74,6 +76,27 @@ const form = z
       )
       .min(1)
       .max(24)
+      .refine(
+        (fs) =>
+          fs.filter((f) => f.todayFor).length <= 1 &&
+          fs.every((f, i) => {
+            if (f.todayFor)
+              return (
+                f.type === "date" &&
+                f.required &&
+                !f.requiredFor &&
+                !f.afterDeparture &&
+                fs
+                  .slice(0, i)
+                  .flatMap((q) => q.options)
+                  .filter((o) => o[1] === f.todayFor).length === 1
+              );
+            return (
+              !f.afterDeparture ||
+              (f.type === "date" && fs.slice(0, i).some((q) => q.todayFor))
+            );
+          }),
+      )
       .refine((fs) =>
         fs.every(
           (f, i) =>

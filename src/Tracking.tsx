@@ -20,6 +20,7 @@ export default function Tracking({
     [code, C] = useState(""),
     [error, E] = useState(""),
     [item, I] = useState<any>(),
+    [blocked, block] = useState<string[]>([]),
     [busy, B] = useState(false);
   const stages: Record<string, string> = {
     new: t("केंद्र को अनुरोध मिला", "Received by the centre"),
@@ -60,6 +61,14 @@ export default function Tracking({
     try {
       I(await api(action, { ref, code, topic, slot, previous: item?.slot }));
     } catch (e: any) {
+      if (action === "appointment" && e.code === "slot" && slot) {
+        block((prev) => [...prev, slot]);
+        try {
+          I(await api("track", { ref, code }));
+        } catch {
+          I(null);
+        }
+      }
       E(e.message);
       if (action !== "appointment") I(null);
     } finally {
@@ -144,7 +153,12 @@ export default function Tracking({
               >
                 <label>
                   {t("दिन और समय", "Date and time")} (IST)
-                  <select required name="slot" defaultValue="">
+                  <select
+                    key={blocked.length}
+                    required
+                    name="slot"
+                    defaultValue=""
+                  >
                     <option value="" disabled>
                       {t("समय चुनें", "Choose a slot")}
                     </option>
@@ -152,7 +166,8 @@ export default function Tracking({
                       hours.map((hour) => {
                         const value = day + "/" + hour;
                         return value === item.slot ||
-                          fullSlots.includes(value) ? null : (
+                          fullSlots.includes(value) ||
+                          blocked.includes(value) ? null : (
                           <option key={value} value={value}>
                             {dateText(day, t)} · {timeText(hour, t)}
                           </option>
@@ -301,6 +316,8 @@ export default function Tracking({
                 disabled={busy}
                 onClick={() => {
                   I(null);
+                  E("");
+                  block([]);
                   R("");
                   C("");
                 }}
