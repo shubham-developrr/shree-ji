@@ -2,6 +2,8 @@
 
 All 28 services have Hindi and English preparation forms. Income, caste, domicile and PAN use dedicated filing rules. PAN has distinct questions for new applications, corrections and reprints. The other 24 use editable templates. Each page explains which checks or appointments belong to the department or provider. Citizens can choose a visit, print a slip, check progress and raise a complaint without creating an account.
 
+In Applications, owners and assigned operators can set or clear an internal follow-up date on open cases. Dates use India time. The dashboard shows overdue and due-today lists at refresh, with an oldest-first option and owner workload filters. These reminders do not send messages, alter visit bookings or promise department deadlines. Closing the case removes its reminder.
+
 Shreeji appointments run Monday through Saturday over the next 14 days at 10 am, noon, 2 pm and 4 pm IST. Each time has four places. Cancelled and rejected requests release their slots. Owners can require booking per service. For eligible new online requests, both slip numbers allow booking or rescheduling in tracking. Staff can filter today's and upcoming visits separately. A centre appointment does not reserve a government appointment.
 
 **A centre slip confirms a request for help.** Staff file applications separately through authorised channels and update the desk manually. The portal has no direct government filing, Aadhaar authentication, banking, automatic payment verification, SMS or email delivery.

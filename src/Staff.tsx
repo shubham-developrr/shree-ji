@@ -70,6 +70,7 @@ type Case = {
   slot: string | null;
   walkin?: boolean;
   created: string;
+  followUp?: string;
   restricted?: boolean;
   hasAnswers?: boolean;
   documents?: Scan[];
@@ -112,6 +113,7 @@ type Request = {
     | "reviewScan"
     | "stage"
     | "assign"
+    | "followUp"
     | "verify"
     | "refund"
     | "clear"
@@ -150,6 +152,10 @@ type Filter =
   | "outstanding"
   | "active"
   | "upcoming"
+  | "overdue"
+  | "today"
+  | "scheduled"
+  | "oldest"
   | "visits"
   | "mine"
   | "unassigned"
@@ -224,6 +230,7 @@ const events: Record<string, [string, string]> = {
   ...stages,
   ...payments,
   new: ["अनुरोध दर्ज हुआ", "Request created"],
+  followUp: ["अगली जाँच की तारीख बदली", "Follow-up updated"],
   assign: ["ज़िम्मेदारी सौंपी गई", "Assigned"],
   rotate: ["नया कोड जारी", "Code replaced"],
   appointment: ["मुलाकात का समय तय हुआ", "Visit scheduled"],
@@ -776,6 +783,20 @@ function Queue(
   const { data, t, today, initial, target, billing } = props;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(initial);
+  const [person, setPerson] = useState("");
+  const openCases = data.cases.filter(active);
+  const workload = new Map<string, number>();
+  for (const member of data.staff)
+    if (["owner", "operator"].includes(member.role))
+      workload.set(member.email, 0);
+  for (const c of openCases)
+    if (c.assigned)
+      workload.set(c.assigned, (workload.get(c.assigned) ?? 0) + 1);
+  const unassigned = openCases.filter((c) => !c.assigned).length;
+  const overdue = openCases.filter(
+    (c) => c.followUp && c.followUp < today,
+  ).length;
+  const dueToday = openCases.filter((c) => c.followUp === today).length;
   const [stage, setStage] = useState<Stage | "">("");
   const [selected, setSelected] = useState(target);
   const [limit, setLimit] = useState(35);
@@ -787,6 +808,11 @@ function Queue(
       : t("सभी आवेदन", "All applications"),
     outstanding: t("बाकी और अपुष्ट", "Outstanding"),
     active: t("खुले अनुरोध", "Open requests"),
+    oldest: t("पुराने खुले आवेदन पहले", "Oldest open first"),
+    overdue:
+      t("जाँच की तारीख बीती", "Overdue follow-ups") + " (" + overdue + ")",
+    today: t("आज जाँचें", "Follow up today") + " (" + dueToday + ")",
+    scheduled: t("सभी तय जाँच", "All follow-ups"),
     upcoming: t("आगामी मुलाकातें", "Upcoming visits"),
     visits: t("आज की बुकिंग", "Today’s visits"),
     mine: t("मेरे अनुरोध", "Assigned to me"),
@@ -797,7 +823,14 @@ function Queue(
     refunded: t("राशि लौटाई", "Refunded"),
   };
   const search = latinDigits(query.toLowerCase().trim().replace(/^#/, ""));
+  const byId = new Map(catalog(data.site).map((s) => [s.id, s]));
   const rows = data.cases.filter((c) => {
+    if (
+      person &&
+      (!active(c) ||
+        (person === "unassigned" ? !!c.assigned : c.assigned !== person))
+    )
+      return false;
     if (
       billing &&
       (c.payment === "none" || (c.stage === "cancelled" && c.payment === "due"))
@@ -805,7 +838,7 @@ function Queue(
       return false;
     if (stage && stage !== c.stage) return false;
     if (search) {
-      const s = catalog(data.site).find((service) => service.id === c.service);
+      const s = byId.get(c.service);
       const haystack = [
         c.ref,
         c.receipt,
@@ -829,6 +862,14 @@ function Queue(
         return c.payment === "due" || c.payment === "pending";
       case "active":
         return active(c);
+      case "oldest":
+        return active(c);
+      case "overdue":
+        return active(c) && !!c.followUp && c.followUp < today;
+      case "today":
+        return active(c) && c.followUp === today;
+      case "scheduled":
+        return active(c) && !!c.followUp;
       case "upcoming":
         return (
           !!c.slot &&
@@ -847,6 +888,14 @@ function Queue(
         );
     }
   });
+  if (filter === "oldest")
+    rows.sort((a, b) => Date.parse(a.created) - Date.parse(b.created));
+  if (["today", "scheduled", "overdue"].includes(filter))
+    rows.sort(
+      (a, b) =>
+        a.followUp!.localeCompare(b.followUp!) ||
+        Date.parse(a.created) - Date.parse(b.created),
+    );
   if (filter === "visits" || filter === "upcoming")
     rows.sort((a, b) => a.slot!.localeCompare(b.slot!));
   if (billing) {
@@ -884,6 +933,31 @@ function Queue(
     >
       <div className="desk-list desk-card">
         <div className="desk-search">
+          {!billing &&
+            data.role !== "cashier" &&
+            (overdue > 0 || dueToday > 0) && (
+              <div className="desk-reminders">
+                {(["overdue", "today"] as const).map(
+                  (key) =>
+                    (key === "today" ? dueToday : overdue) > 0 && (
+                      <button
+                        className={key}
+                        key={key}
+                        aria-pressed={filter === key}
+                        onClick={() => {
+                          setFilter(key === filter ? "all" : key);
+                          setStage("");
+                          setQuery("");
+                          setPerson("");
+                          resetList();
+                        }}
+                      >
+                        {filters[key]}
+                      </button>
+                    ),
+                )}
+              </div>
+            )}
           <label>
             <Search />
             <input
@@ -905,6 +979,8 @@ function Queue(
               aria-label={t("अनुरोध का फ़िल्टर", "Filter requests")}
               value={filter}
               onChange={(e) => {
+                if (["all", "mine", "unassigned"].includes(e.target.value))
+                  setPerson("");
                 setFilter(e.target.value as Filter);
                 resetList();
               }}
@@ -922,7 +998,13 @@ function Queue(
                       ].includes(key)
                     : key !== "outstanding" &&
                       (data.role !== "cashier" ||
-                        !["mine", "unassigned"].includes(key)),
+                        ![
+                          "mine",
+                          "unassigned",
+                          "today",
+                          "overdue",
+                          "scheduled",
+                        ].includes(key)),
                 )
                 .map((key) => (
                   <option key={key} value={key}>
@@ -948,6 +1030,30 @@ function Queue(
               </select>
             )}
           </div>
+          {!billing && data.role === "owner" && (
+            <select
+              className="desk-workload"
+              aria-label={t("कर्मचारी के खुले आवेदन", "Open workload by staff")}
+              value={person}
+              onChange={(e) => {
+                setPerson(e.target.value);
+                setFilter(e.target.value ? "active" : "all");
+                setStage("");
+                setQuery("");
+                resetList();
+              }}
+            >
+              <option value="">{t("सभी कर्मचारी", "All staff")}</option>
+              <option value="unassigned">
+                {t("किसी को नहीं सौंपे", "Unassigned")} · {unassigned}
+              </option>
+              {[...workload].map(([email, count]) => (
+                <option key={email} value={email}>
+                  {email} · {count} {t("खुले", "open")}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <div className="desk-count">
           <span aria-live="polite">
@@ -956,12 +1062,13 @@ function Queue(
               ? t("भुगतान", rows.length === 1 ? "payment" : "payments")
               : t("आवेदन", rows.length === 1 ? "application" : "applications")}
           </span>
-          {(query || stage || filter !== "all") && (
+          {(query || stage || person || filter !== "all") && (
             <button
               className="desk-link"
               onClick={() => {
                 setQuery("");
                 setFilter("all");
+                setPerson("");
                 setStage("");
                 resetList();
               }}
@@ -1003,6 +1110,23 @@ function Queue(
                   </>
                 )}
               </span>
+              {!billing && active(c) && c.followUp && (
+                <span
+                  className={c.followUp <= today ? "desk-warn" : "desk-row-sub"}
+                >
+                  {c.followUp < today
+                    ? t("जाँच की तारीख बीती", "Follow-up overdue")
+                    : c.followUp === today
+                      ? t("आज जाँचें", "Follow up today")
+                      : t("अगली जाँच", "Follow-up")}{" "}
+                  · {when(c.followUp, t, false)}
+                </span>
+              )}
+              {!billing && filter === "oldest" && (
+                <span className="desk-row-sub">
+                  {t("दर्ज हुआ", "Created")} · {when(c.created, t, false)}
+                </span>
+              )}
               {!billing &&
                 data.tickets.some(
                   (ticket) => !ticket.resolved && ticket.ref === c.ref,
@@ -1440,6 +1564,62 @@ function CaseDetail(props: Workspace & { item: Case }) {
             <UserRound />
             {t("मुझे सौंपें", "Assign to me")}
           </button>
+        )}
+        {canAct && active(c) && (
+          <form
+            className="desk-review"
+            key={c.followUp || "none"}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const date = String(
+                new FormData(event.currentTarget).get("date") ?? "",
+              );
+              if (date !== (c.followUp ?? ""))
+                ask({
+                  action: "followUp",
+                  payload: { ref, date, previous: c.followUp ?? "" },
+                  title: date
+                    ? t("अगली जाँच तय करें", "Schedule follow-up")
+                    : t("जाँच की तारीख हटाएँ", "Clear follow-up"),
+                  message:
+                    "#" +
+                    ref +
+                    " · " +
+                    (date
+                      ? when(date, t, false)
+                      : when(c.followUp ?? null, t, false)),
+                });
+            }}
+          >
+            <label>
+              {t("अगली जाँच • केवल कर्मचारी", "Staff follow-up")} (IST)
+              <input
+                type="date"
+                name="date"
+                min={props.today}
+                max="9999-12-31"
+                required={!c.followUp}
+                defaultValue={c.followUp ?? ""}
+              />
+            </label>
+            <button type="submit">{t("तारीख सहेजें", "Save date")}</button>
+            {c.followUp && (
+              <button
+                type="button"
+                className="desk-link"
+                onClick={() =>
+                  ask({
+                    action: "followUp",
+                    payload: { ref, date: "", previous: c.followUp },
+                    title: t("जाँच की तारीख हटाएँ", "Clear follow-up"),
+                    message: "#" + ref + " · " + when(c.followUp!, t, false),
+                  })
+                }
+              >
+                {t("तारीख हटाएँ", "Clear date")}
+              </button>
+            )}
+          </form>
         )}
         {canAct && c.documents && (
           <ReviewScans

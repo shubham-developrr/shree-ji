@@ -227,7 +227,7 @@ begin
  locked:=exists(select from shifts where day=d);
  if a='desk' then
    return jsonb_build_object('site',site,'email',who,'role',rights,'today',jsonb_build_object('cash',amt_cash,'upi',amt_upi),'closed',locked,
-   'cases',coalesce((select jsonb_agg(((case when rights='cashier' then b.item-'area'-'variant'-'documents' when rights='operator' and b.item->>'assigned'<>who then (b.item-'documents')||jsonb_build_object('restricted',b.item ? 'documents') else b.item end)-'answers'-'fields')||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('at',at,'action',action,'actor',actor,'label',detail->'label') order by id) from audit where ref=b.ref),'[]')) order by b.item->>'created' desc) from cases b where rights<>'operator' or b.item->>'assigned' in ('',who)),'[]'),
+   'cases',coalesce((select jsonb_agg(((case when rights='cashier' then b.item-'area'-'variant'-'documents'-'followUp' when rights='operator' and b.item->>'assigned'<>who then (b.item-'documents'-'followUp')||jsonb_build_object('restricted',b.item ? 'documents') else b.item end)-'answers'-'fields')||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('at',at,'action',action,'actor',actor,'label',detail->'label') order by id) from audit where ref=b.ref),'[]')) order by b.item->>'created' desc) from cases b where rights<>'operator' or b.item->>'assigned' in ('',who)),'[]'),
    'guidance',coalesce((select jsonb_agg(to_jsonb(g)) from guidance g),'[]'), 'staff',coalesce((select jsonb_agg(to_jsonb(m)) from members m where rights='owner' or email=who),'[]'),
    'rates',coalesce((select jsonb_agg(to_jsonb(rt)) from rates rt),'[]'),
    'tickets',coalesce((select jsonb_agg(to_jsonb(t)) from tickets t join cases b using(ref) where rights='owner' or (rights='operator' and b.item->>'assigned'=who)),'[]'));
@@ -250,6 +250,20 @@ begin
   if not found then return '{"error":"invalid"}';end if;
   if a='assign' and (rights='owner' or (rights='operator' and p->>'email'=who and c->>'assigned'='' and not (c ? 'documents'))) and exists(select from members where email=p->>'email' and role in ('owner','operator')) then
     c:=c||jsonb_build_object('assigned',p->>'email');
+  elsif a='followUp' and (rights='owner' or (rights='operator' and c->>'assigned'=who)) then
+    if c->>'stage' in ('delivered','rejected','cancelled') then return '{"error":"transition"}';end if;
+    if (p->>'previous') is distinct from coalesce(c->>'followUp','') then return '{"error":"conflict"}';end if;
+    v:=p->>'date';
+    if v is null then return '{"error":"invalid"}';
+    elsif v='' then c:=c-'followUp';
+    else
+      if v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then return '{"error":"invalid"}';end if;
+      begin
+        if v::date<d then return '{"error":"invalid"}';end if;
+      exception when datetime_field_overflow or invalid_datetime_format then return '{"error":"invalid"}';end;
+      c:=c||jsonb_build_object('followUp',v);
+    end if;
+    p:=jsonb_build_object('date',v,'previous',p->>'previous');
   elsif a in ('rotate','resolve','stage') and (rights='owner' or (rights='operator' and c->>'assigned'=who)) then
 
     if a='rotate' then update cases set verifier=p->>'digest',rotated=true where ref=r;
@@ -300,6 +314,7 @@ begin
   elsif a='clear' and rights='owner' and c->>'payment'='pending' then c:=c||'{"payment":"due"}'::jsonb;
   else return '{"error":"forbidden"}';end if;
     if a='stage' and dest in ('filed','delivered') and exists(select from jsonb_array_elements(c->'documents') doc where doc->>'required'='true' and doc->>'status'<>'verified') then return '{"error":"pendingScan"}';end if;
+  if a='stage' and dest in ('cancelled','rejected','delivered') then c:=c-'followUp';end if;
   update cases set item=c where ref=r;
   if a='stage' and dest in ('cancelled','rejected','delivered') then delete from centre.scans where ref=r;end if;
  end if;
