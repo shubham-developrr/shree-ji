@@ -156,6 +156,11 @@ test("Opt-in push, private payloads, document alerts, delivery retries and visit
     const jobs = await queue();
     assert.equal(jobs.length, 1);
     assert.equal(jobs[0].until_at.getTime(), visitTime(moved));
+    // Both scheduled wake-ups must leave the same future reminder armed.
+    for (let i = 0; i < 2; i++) {
+      assert.equal(await send(), visitTime(moved) - 7200000);
+      assert.ok(!sent.includes("reminder"));
+    }
     await sql`update centre.push_queue set due=now()`;
     await send();
     await send();
